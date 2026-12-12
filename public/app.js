@@ -291,6 +291,8 @@ rowList.addEventListener('click', (e) => {
     backup(n, btn);
   } else if (btn.classList.contains('update-btn')) {
     restartScreen(n);
+  } else if (btn.classList.contains('dmg-btn')) {
+    window.open('/damage.html?n=' + n, 'lumivaraDmg' + n); // แท็บเดียวต่อจอ — กดซ้ำไปแท็บเดิม
   } else if (btn.dataset.act) {
     instanceAction(n, btn.dataset.act);
   }

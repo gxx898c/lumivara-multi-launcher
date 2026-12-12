@@ -18,7 +18,7 @@ const FPS_CHOICES = [0, 20, 10, 5]; // 0 = ไม่จำกัด (เหม�
 let hiddenFps = FPS_CHOICES.includes(Number(arg('hidden-fps'))) ? Number(arg('hidden-fps')) : 0;
 // เวอร์ชันโค้ดหน้าต่างเกม — เพิ่มทุกครั้งที่เพิ่ม/เปลี่ยนคำสั่ง ให้ตรงกับ CLIENT_VERSION ใน server.js
 // launcher ใช้เทียบว่าจอที่เปิดอยู่ต้องปิด-เปิดใหม่เพื่อใช้โค้ดใหม่หรือไม่
-const CLIENT_VERSION = 7;
+const CLIENT_VERSION = 8;
 // ชื่อบนแถบหน้าต่าง/taskbar = ชื่อจอ + เวอร์ชัน (launcher ที่เปิดหน้าต่างนี้ ส่งมาทาง --lv-launcher-version) ไว้เทียบเวลามีปัญหา
 // เช่น "Main — Launcher v1.1.0 · build a7de5d4 · client v5" · แถบ PiP ใช้แค่ชื่อจอ (พื้นที่เล็ก)
 const launcherVersion = arg('launcher-version').replace(/[\x00-\x1f\x7f]/g, '').slice(0, 80);
@@ -284,9 +284,12 @@ async function loadGame() {
   if (wc.debugger.isAttached()) wc.debugger.detach();
   wc.debugger.attach('1.3');
   await wc.debugger.sendCommand('Page.enable');
-  await wc.debugger.sendCommand('Page.addScriptToEvaluateOnNewDocument', {
-    source: fs.readFileSync(path.join(__dirname, 'visibility-spoof.js'), 'utf8'),
-  });
+  // damage-meter.js: ตัวนับดาเมจ (อ่านข้อความ WebSocket ของเกมอย่างเดียว) — ต้องรันก่อนเกมเปิด WebSocket
+  for (const file of ['visibility-spoof.js', 'damage-meter.js']) {
+    await wc.debugger.sendCommand('Page.addScriptToEvaluateOnNewDocument', {
+      source: fs.readFileSync(path.join(__dirname, file), 'utf8'),
+    });
+  }
   await wc.loadURL(gameUrl).catch(() => {}); // โหลดไม่สำเร็จ → did-fail-load จัดการลองใหม่
 }
 
@@ -407,6 +410,24 @@ async function clickAt(params) {
   await send('mouseReleased', { button: 'left', buttons: 0, clickCount: 1 });
 }
 
+// ดาเมจที่ตัวเราตี (เก็บโดย damage-meter.js ในหน้าเกม) — คืนเฉพาะรายการใหม่กว่า since (เลขลำดับ)
+// พร้อมสรุปแยกสกิล และชื่อมอนที่รู้แล้ว (ชื่อมาตอนมอนตาย) · เกมโหลดใหม่ = เริ่มนับใหม่
+async function readDamage(since) {
+  const wc = gameView?.webContents;
+  if (!wc || wc.isDestroyed()) throw new Error('เกมยังไม่พร้อม');
+  const n = Math.max(0, Number(since) || 0);
+  return wc.executeJavaScript(`(() => {
+    const d = window.__lvDmg;
+    if (!d) return { ok: false, error: 'ตัวนับดาเมจยังไม่ทำงาน (รีเฟรชเกม 1 ครั้ง)' };
+    return { ok: true, seq: d.seq, resets: d.resets, first: d.first, last: d.last, now: Date.now(),
+      skills: d.skills, names: d.names, log: d.log.filter((x) => x.i > ${n}).slice(-1000) };
+  })()`);
+}
+async function resetDamage() {
+  const wc = gameView?.webContents;
+  if (wc && !wc.isDestroyed()) await wc.executeJavaScript('window.__lvDmg && window.__lvDmg.reset()');
+}
+
 let globalHide = false;
 function installShortcuts(contents) {
   contents.setIgnoreMenuShortcuts(true);
@@ -441,7 +462,7 @@ function registerGlobalHide() {
 const actions = {
   pip: togglePiP, fullscreen: toggleFullscreen, refresh, mute: toggleMute, muteSet: setMute, focus,
   hide: () => setHidden(true), show: focus, toggleHide: toggleHidden, quit: () => app.quit(), tile,
-  title: setTitle, fps: setFps, key: pressKey, click: clickAt,
+  title: setTitle, fps: setFps, key: pressKey, click: clickAt, dmgReset: resetDamage,
 };
 
 function startControlServer() {
@@ -451,6 +472,13 @@ function startControlServer() {
     if (req.headers['x-lumivara'] !== '1' || !/^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host || '')) return send(403, { ok: false });
     if (req.method === 'GET' && req.url === '/state') return send(200, state());
     if (req.method === 'GET' && req.url === '/displays') return send(200, displays());
+    if (req.method === 'GET' && /^\/damage(\?|$)/.test(req.url)) {
+      try {
+        return send(200, await readDamage(new URL(req.url, 'http://127.0.0.1').searchParams.get('since')));
+      } catch (err) {
+        return send(500, { ok: false, error: String(err.message || err) });
+      }
+    }
     if (req.method === 'GET' && /^\/element(\?|$)/.test(req.url)) {
       try {
         return send(200, await findElement(new URL(req.url, 'http://127.0.0.1').searchParams.get('id')));

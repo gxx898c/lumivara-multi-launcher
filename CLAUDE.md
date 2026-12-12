@@ -33,6 +33,8 @@ Lumivara Launcher.lnk  shortcut: target C:\Windows\System32\conhost.exe, args "-
 client/main.cjs      Electron main process: one game window per process
 client/pip-bar.html  drag bar for the frameless PiP window
 client/visibility-spoof.js  page shim injected before the game loads
+client/damage-meter.js      read-only damage counter injected before the game loads (window.__lvDmg)
+public/damage.html   per-screen damage page (/damage.html?n=N, opened by the row's 📊 button)
 client/game.ico      window icon
 runtime/             Electron runtime copied from the official client (not source)
 saved/InstanceN/     Chromium profile per screen (user data, never delete) + lv-window.json (saved window bounds).
@@ -74,7 +76,7 @@ Close it again afterwards, then reopen it from the console if it was open before
   - Constants: `PORT = 4321`, `CONTROL_BASE_PORT = 4400` (screen N uses 4400+N), `MAX_INSTANCES = 50`.
 - **Client code version:** `CLIENT_VERSION` in `server.js` must equal `CLIENT_VERSION` in `client/main.cjs`. **Bump both whenever you add or change a game-window command.** Running windows keep their old code until they are closed and reopened. `/state` includes `ver` (missing = 1, older than capture/click). The page shows a clickable "⟳ ปิด-เปิดใหม่" (close and reopen) `.update-btn` in the stats of any open screen whose `ver` is below `cfg.clientVersion`. Clicking it asks for confirmation, then posts `/restart/:n` (`restartInstance`): quit, poll `/state` until the screen is closed (up to about 10 s), wait 1 s for the process to release its profile, then launch again, in PiP if it was in PiP. While that runs, the row shows "⟳ กำลังปิด-เปิดใหม่…" (the page's `restarting` Set). `runAfk` rejects such screens with the `OUTDATED` message, and `captureScreen` maps a 404 to the same message.
 - **Version display:** `LAUNCHER_VERSION` = `{version, build}`, read once at startup.
-  - `version` comes from `package.json` (1.0.0 = the GitHub release v1.0.0; 1.1.0 = OCR/AFK, button method, restart and versioning).
+  - `version` comes from `package.json` (1.0.0 = the GitHub release v1.0.0; 1.1.0 = OCR/AFK, button method, restart and versioning; 1.2.0 = damage meter).
   - `build` = `git rev-parse --short HEAD`, plus `+modified` when `git status --porcelain` isn't empty (empty if git is unavailable).
   - `configView()` returns it as `launcher`. The page header (`#appVersion`) shows "Launcher v… · build … · client v<CLIENT_VERSION>", and each open row shows its screen's `v<ver>` in `.ver` right of the name, orange (`.old`) when below `clientVersion`.
   - Bump `package.json` `version` for user-visible launcher changes.
@@ -84,10 +86,11 @@ Close it again afterwards, then reopen it from the console if it was open before
 - **Startup:** `listen` → open the browser → `autoStartScreens()`, which launches the `autoStart` screens that aren't already open, 1 s apart. On `EADDRINUSE` (the launcher is already running), it opens the browser at the existing launcher and exits.
 - **Backup** (`/backup/:n`): only works while the screen is closed (`/state` doesn't answer). It runs `fs.promises.cp` from `instanceDir(n)` to `backups/<folder basename>-YYYYMMDD-HHMMSS` with `errorOnExist`, skipping folders whose lowercase basename is in `CACHE_DIRS` (cache, code cache, gpucache, dawn*, grshadercache, shadercache, gpupersistentcache, scriptcache). A profile is about 140 MB but the backup is about 1 MB. Nothing is ever deleted, and there is no restore button on purpose.
 - Routes (all POSTs read a JSON body; errors return `{ok:false,error}`):
-  - `GET /`, `/app.js`, `/style.css`: static files from `public/`, served only through the `STATIC_FILES` whitelist (no path traversal, `Cache-Control: no-cache`). These are the only routes that don't need the `X-Lumivara` header.
+  - `GET /`, `/app.js`, `/style.css`, `/damage.html`: static files (query string ignored for the lookup) from `public/`, served only through the `STATIC_FILES` whitelist (no path traversal, `Cache-Control: no-cache`). These are the only routes that don't need the `X-Lumivara` header.
   - `GET /config`: `configView()` returns `CONFIG` plus `dirs` (each screen's data folder relative to `__dirname`), `maxInstances` and `fpsChoices`. The page builds itself from this.
   - `GET /status`
   - `GET /displays`: asks the first open screen for its `/displays`.
+  - `GET /damage/:n[?since=<seq>]`: forwards to the screen's `GET /damage` (needs client v8, otherwise the `OUTDATED` message). See **Damage meter**.
   - `POST /launch/:n`, body `{pip}`
   - `POST /title/:n`, body `{title}`: saves the name and forwards `title?t=` to the screen if it is open. Returns `{ok, title}`.
   - `POST /restart/:n`: close the screen and open it again (see Client code version). Fails if the screen isn't open. The page's "⟳ อัปเดตจอที่เก่า (N)" button (`#updateAll`, shown only when a screen is outdated, `restartOutdated()`) calls it for every outdated screen, one at a time in row order.
@@ -135,7 +138,7 @@ Close it again afterwards, then reopen it from the console if it was open before
   - + / − do not reload the page. + fetches `/config` and appends the new row with the `.row-enter` CSS animation. − removes the row whose `data-n` equals the new count + 1, which may not be the bottom row if the order changed. With `prefers-reduced-motion` (Windows "Animation effects" off, as on the user's PC) it removes the row immediately. Otherwise it plays a 180 ms Web Animations collapse from the row's measured height, with a 300 ms fallback timer for background tabs where animations are paused.
   - `body.loading` (opacity 0) is removed once the rows are built, and an inline `<style>` sets the dark background, so the first frame never flashes white. Row buttons and inputs use event delegation on `#rowList` (`click` and `change`), and rows carry `data-n`. One row per screen:
   - number, a title input (`maxlength 60`, fixed width of about 20 characters, saved to the server on `change`), a `.folder` tag showing "📁 <folder basename>" from `cfg.dirs[n]` (tooltip: the full path), which shows the screen name → `InstanceN` mapping, and an open/close button;
-  - control buttons (`data-act`): เรียก/focus, PiP, เต็มจอ, ซ่อน↔แสดง/toggleHide, ปิดเสียง↔เปิดเสียง/mute, รีเฟรช;
+  - control buttons (`data-act`): เรียก/focus, PiP, เต็มจอ, ซ่อน↔แสดง/toggleHide, ปิดเสียง↔เปิดเสียง/mute, รีเฟรช, plus `.dmg-btn` 📊 which opens `/damage.html?n=N` in a tab named `lumivaraDmgN`;
   - an "อัตโนมัติ" checkbox and a "สำรอง" button (enabled only while the screen is closed);
   - **Automation sidebar** (`<aside id="automation">`, fixed on the right, 280 px wide):
     - It is opened by the fixed "🤖 Automation" tab and closed with ×. Its state is kept in `localStorage` (`lumivaraSideOpen`). While open, `body.side-open` adds right padding so the rows aren't covered; under 900 px it overlays instead.
@@ -190,6 +193,13 @@ An IIFE guarded by `window.__lumivaraBackgroundShim`.
 - It replaces `requestAnimationFrame` with a version that runs the callback on the real frame or after a 50 ms `setTimeout`, whichever comes first, and replaces `cancelAnimationFrame` to cancel both. When `window.__lvHiddenMs` is set (non-zero), it skips the real frame and uses only `setTimeout(__lvHiddenMs)`, which is the hidden-window frame cap.
 - It defines `document.hidden` = false, `document.visibilityState` = 'visible' and `document.hasFocus` = () => true, each inside a try/catch.
 - This keeps the Phaser game loop running while the window is minimized or hidden.
+
+### Damage meter (client v8)
+- `client/damage-meter.js` is injected with `Page.addScriptToEvaluateOnNewDocument` right after `visibility-spoof.js` (both in `loadGame()`), so it runs before the game opens its WebSocket. It subclasses `window.WebSocket` (class still named `WebSocket`) only to add a `message` listener: **read-only, it never sends or changes anything.**
+- **Game protocol** (observed 2026-12-12 on screen 10): server messages are JSON `{type:"snapshot", events, es, self, players, mobs, …}`. `events` entries are compact arrays `[shapeId, …values]`; the field names of each shape arrive once in `es` as `[shapeId, "type", "x", "y", "player", …]`, and shape ids differ per connection, so shapes are kept per socket. `player: 0` is the own character, other numbers are other players' `n`. Hit shapes seen: `type,x,y,player,mob,damage,at`, `…,critical,at`, and `…,damage,incoming` (damage the player took, not counted). `defeat` carries the mob's `name` (plus `baseExp`, `jobExp`). Skill casts arrive as `skill` / `casting` events with `skill` (e.g. `twinshot`); hits don't name the skill, so each own hit is tagged with the own last `skill`/`casting` event within 1.5 s (`SKILL_WINDOW_MS`), else `attack` (ตีปกติ). If a hit ever carries `skill`, that wins. Not yet verified with a real skill user (screen 10 is a Lv 1 Novice).
+- `window.__lvDmg`: `{seq, resets, log: [{i, t, dmg, crit, mob, skill}] (last 5000), skills: {id: {hits, dmg, crits, best}}, names: {mob: name} (cleared past 2000), first, last, reset()}`. A game reload starts a new document, so counting restarts.
+- `main.cjs`: `GET /damage?since=<seq>` (`readDamage`) returns `{ok, seq, resets, first, last, now, skills, names, log}` with entries newer than `since` (at most 1000); action `dmgReset` (`resetDamage`) calls `reset()` and is in the server's `ACTIONS`.
+- `public/damage.html` (self-contained, inline CSS/JS) polls every 1 s with `since`, prepends new rows (max 2000 in the DOM), fills mob names when `defeat` arrives, and clears itself when `seq` drops (reload) or `resets` changes. Tiles: total, hits, crit %, average DPS (total / (last − first)), DPS over the last 10 s, best hit; per-skill table sorted by damage; "เฉพาะคริ" filter; "เริ่มนับใหม่" posts `/instance/N/dmgReset`.
 
 ### Security (keep this when adding endpoints)
 Both servers return 403 unless the `Host` header matches `127.0.0.1:<port>` or `localhost:<port>`, which blocks DNS rebinding. Every request on the console except the three static files also needs the header `X-Lumivara: 1`. That custom header forces a CORS preflight, which is never answered, so other websites can't send commands. The page's `fetch` calls send this header.
