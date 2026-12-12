@@ -65,27 +65,33 @@
   </div>
   <div id="log"></div>
 
-  <!-- แถบข้าง Automation: เลือกจอ แล้วสั่งคำสั่ง (เช่น กดปุ่ม) กับทุกจอที่เลือกพร้อมกัน -->
-  <button id="autoToggle" class="side-tab" title="เปิดแถบ Automation">🤖 Automation</button>
-  <aside id="automation" class="sidebar" hidden aria-label="Automation">
+  <!-- แถบข้าง 📊 ดาเมจ: ทุกดาเมจที่ตัวละครของจอที่เลือกตีเข้าเป้า + สรุปแยกสกิล (app.js อ่านจาก GET /damage/<n>) -->
+  <button id="dmgToggle" class="side-tab" title="เปิดแถบดาเมจ">📊 ดาเมจ</button>
+  <aside id="dmgPanel" class="sidebar dmg" hidden aria-label="ดาเมจ">
     <div class="side-head">
-      <h2>🤖 Automation</h2>
-      <button id="autoClose" class="side-close" title="ปิดแถบ" aria-label="ปิดแถบ Automation">×</button>
+      <h2>📊 ดาเมจ</h2>
+      <button id="dmgClose" class="side-close" title="ปิดแถบ" aria-label="ปิดแถบดาเมจ">×</button>
     </div>
-    <h3>เลือกจอ</h3>
-    <div class="auto-pick">
-      <button id="autoAll">ทั้งหมด</button>
-      <button id="autoOpen">เฉพาะที่เปิด</button>
-      <button id="autoNone">ไม่เลือก</button>
+    <div class="dmg-pick">
+      <select id="dmgScreen" title="จอที่ดูดาเมจ (● = เปิดอยู่)"></select>
+      <button id="dmgReset" title="ล้างตัวเลขของจอนี้แล้วเริ่มนับใหม่ (ไม่กระทบเกม)">เริ่มนับใหม่</button>
     </div>
-    <div id="autoScreens"></div>
-    <h3>คำสั่ง</h3>
-    <p class="side-note">ส่งให้เฉพาะจอที่เลือกและเปิดอยู่ (จอที่ซ่อนอยู่ก็ใช้ได้)</p>
-    <div class="auto-cmds">
-      <button class="auto-key" data-key="I" title="กดปุ่ม I ในเกม 1 ครั้ง">กด I</button>
-      <button id="autoAfk" title="กด B (เปิดหน้า Auto Play) → อ่านหน้าจอ (OCR) หา &quot;Battery saver screen&quot; → คลิก">AFK</button>
+    <div id="dmgMsg" class="side-note"></div>
+    <div class="dmg-hero">
+      <div><small>ดาเมจรวม</small><b id="dmgTotal">0</b></div>
+      <div><small>DPS 10 วิล่าสุด</small><b id="dmgDps10" class="live">0</b></div>
     </div>
-    <div id="autoLog"></div>
+    <div class="dmg-tiles">
+      <div><small>ครั้ง</small><b id="dmgHits">0</b></div>
+      <div><small>คริ</small><b id="dmgCrit">–</b></div>
+      <div><small>DPS เฉลี่ย</small><b id="dmgDps">–</b></div>
+      <div><small>แรงสุด</small><b id="dmgBest">–</b></div>
+    </div>
+    <h3>แยกตามสกิล</h3>
+    <div id="dmgSkills"></div>
+    <h3 class="log-head">ทุกดาเมจ <label><input type="checkbox" id="dmgOnlyCrit"> เฉพาะคริ</label></h3>
+    <div id="dmgLog" class="dmg-log"></div>
+    <p class="side-note">นับเฉพาะดาเมจที่ตัวเราตีเข้าเป้า · อ่านจากเกมอย่างเดียว · เกมโหลดใหม่ = เริ่มนับใหม่ · สกิล = สกิลล่าสุดที่ใช้ภายใน 1.5 วิ</p>
   </aside>
 
   <!-- แถวของหนึ่งจอ — app.js คัดลอกตามจำนวนจอ -->
@@ -104,7 +110,7 @@
         <button data-act="toggleHide" title="ซ่อนและปิดเสียง / เรียกกลับ (F8)">ซ่อน</button>
         <button data-act="mute" title="ปิด/เปิดเสียงจอนี้">เสียง</button>
         <button data-act="refresh" title="รีเฟรชหน้าเกม ไม่ล้างข้อมูลเข้าสู่ระบบ (F5)">รีเฟรช</button>
-        <button class="dmg-btn" title="ดูทุกดาเมจที่ตัวละครจอนี้ตี + สรุปแยกสกิล (เปิดในแท็บใหม่)">📊</button>
+        <button class="dmg-btn" title="ดูดาเมจของจอนี้ในแถบข้างขวา">📊</button>
       </span>
       <span class="extra">
         <label title="เปิดจอนี้ให้เองเมื่อเปิด launcher"><input type="checkbox" class="auto-cb"> อัตโนมัติ</label>
