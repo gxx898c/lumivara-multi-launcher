@@ -39,42 +39,51 @@ function addRow(n, cfg) {
   return row;
 }
 
-// + / − เปลี่ยนเฉพาะแถวสุดท้ายในหน้า ไม่โหลดหน้าใหม่ (ไม่กระพริบ ไม่เด้งขึ้นบนสุด แถบตั้งค่าที่เปิดอยู่ไม่ปิด)
-function changeCount(url) {
-  const btns = [$('addScreen'), $('removeScreen')];
-  btns.forEach((b) => { b.disabled = true; });
-  post(url)
+// + เพิ่มจอ: server ให้เบอร์ที่เคยลบไว้กลับมาก่อน ไม่งั้นเบอร์ใหม่ — ต่อแถวท้ายสุด ไม่โหลดหน้าใหม่
+function addScreen() {
+  const btn = $('addScreen');
+  btn.disabled = true;
+  post('/add-screen')
     .then((data) => {
       if (!data.ok) return log(data.error);
-      if (url === '/add-screen') {
-        return get('/config').then((cfg) => {
-          const row = addRow(cfg.instanceCount, cfg);
-          row.classList.add('row-enter');
-          renderDmgScreens();
-          row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-          log('เพิ่มจอที่ ' + cfg.instanceCount + ' แล้ว');
-          refreshStatus();
-        });
-      }
-      // จอที่ถูกซ่อนคือเลขสูงสุด ซึ่งอาจไม่ใช่แถวล่างสุดถ้าย้ายลำดับไว้
-      const last = rowList.querySelector('.row[data-n="' + (data.count + 1) + '"]');
-      if (!last) return;
-      log('ลดเหลือ ' + data.count + ' จอ (ข้อมูลจอที่ ' + last.dataset.n + ' ยังอยู่ครบ)');
-      // ปิด "Animation effects" ใน Windows (= prefers-reduced-motion) → ลบทันที ไม่รอ
-      if (matchMedia('(prefers-reduced-motion: reduce)').matches) { last.remove(); return renderDmgScreens(); }
+      return get('/config').then((cfg) => {
+        const row = addRow(data.n, cfg);
+        row.classList.add('row-enter');
+        renderDmgScreens();
+        row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        log('เพิ่มจอที่ ' + data.n + ' แล้ว');
+        refreshStatus();
+      });
+    })
+    .catch(fail)
+    .finally(() => { btn.disabled = false; });
+}
+
+// ลบจอ (ปุ่มในแถว): ยืนยันก่อน แล้วซ่อนแถวนั้น — ไม่ลบโฟลเดอร์ข้อมูล
+function removeScreen(n, btn) {
+  const name = nameOf(n);
+  if (!confirm('ลบจอที่ ' + n + ' "' + name + '" ออกจากหน้านี้?\n\nโฟลเดอร์ข้อมูล (ล็อกอิน/ตัวละคร) ยังเก็บไว้ไม่ถูกลบ\nกด "+ เพิ่มจอ" เพื่อเอาจอนี้กลับมาได้')) return;
+  btn.disabled = true;
+  post('/remove/' + n)
+    .then((data) => {
+      if (!data.ok) { btn.disabled = false; return log(data.error); }
+      const row = rowOf(btn);
+      log('ลบจอที่ ' + n + ' "' + name + '" ออกจากหน้าแล้ว (ข้อมูลยังอยู่)');
+      if (dmg.n === n) { dmg.n = ''; lsSet('lumivaraDmgScreen', ''); }
+      const done = () => { if (row.isConnected) { row.remove(); renderDmgScreens(); refreshStatus(); } };
+      // ปิด "Animation effects" ใน Windows (= prefers-reduced-motion) → ลบทันที
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return done();
       // หุบจากความสูงจริงของแถว + จางออก — ตั้งเวลาสำรองไว้เผื่อแท็บอยู่เบื้องหลัง (แอนิเมชันหยุดเดิน)
-      const done = () => { if (last.isConnected) { last.remove(); renderDmgScreens(); } };
-      last.style.overflow = 'hidden';
-      last.style.pointerEvents = 'none';
-      last.animate(
-        [{ opacity: 1, height: last.offsetHeight + 'px' },
+      row.style.overflow = 'hidden';
+      row.style.pointerEvents = 'none';
+      row.animate(
+        [{ opacity: 1, height: row.offsetHeight + 'px' },
           { opacity: 0, height: '0px', paddingTop: '0px', paddingBottom: '0px', marginTop: '-8px' }],
         { duration: 180, easing: 'ease-out' }
       ).finished.then(done, done);
       setTimeout(done, 300);
     })
-    .catch(fail)
-    .finally(() => btns.forEach((b) => { b.disabled = false; }));
+    .catch((err) => { btn.disabled = false; fail(err); });
 }
 
 function fillSettings(cfg) {
@@ -84,7 +93,7 @@ function fillSettings(cfg) {
     const o = new Option(v ? v + ' FPS' : 'ไม่จำกัด (ค่าเดิม)', v, false, v === cfg.hiddenFps);
     $('cfgFps').appendChild(o);
   }
-  $('addScreen').title = 'เพิ่มจอใหม่ต่อท้าย (สูงสุด ' + cfg.maxInstances + ' จอ)';
+  $('addScreen').title = 'เพิ่มจอต่อท้าย — ได้จอที่เคยลบไว้กลับมาก่อน (สูงสุด ' + cfg.maxInstances + ' จอ)';
 }
 
 // --- สถานะ ---
@@ -101,6 +110,7 @@ function setRowState(n, st) {
   btn.textContent = st ? 'ปิด' : 'เปิด';
   btn.dataset.state = st ? 'open' : 'closed';
   btn.classList.toggle('btn-close', !!st);
+  row.classList.toggle('is-open', !!st); // แถบสถานะซ้ายของการ์ด: เขียว = เปิดอยู่
   const on = st ? { pip: st.pip, fullscreen: st.fullscreen, toggleHide: st.hidden, mute: st.muted || st.hidden } : {};
   row.querySelectorAll('.ctrls button').forEach((b) => {
     b.disabled = !st || (st.hidden && (b.dataset.act === 'pip' || b.dataset.act === 'fullscreen'));
@@ -109,6 +119,7 @@ function setRowState(n, st) {
   row.querySelector('[data-act="toggleHide"]').textContent = st && st.hidden ? 'แสดง' : 'ซ่อน';
   row.querySelector('[data-act="mute"]').textContent = st && st.muted ? 'เปิดเสียง' : 'ปิดเสียง';
   row.querySelector('.backup-btn').disabled = !!st;
+  row.querySelector('.remove-btn').disabled = !!st; // ลบได้เฉพาะตอนปิดจอ
   // เวอร์ชันโค้ดหน้าต่างเกมของจอนี้ (ขวาของชื่อจอ) — สีส้มถ้าเก่ากว่าที่ launcher ต้องการ
   const ver = row.querySelector('.ver');
   ver.textContent = st ? 'v' + (st.ver || 1) : '';
@@ -128,7 +139,7 @@ function setRowState(n, st) {
       : mode === 'outdated' ? '<button class="update-btn" title="จอนี้เปิดไว้ก่อนอัปเดต ยังใช้โค้ดหน้าต่างเกมรุ่นเก่า — คลิกเพื่อปิดแล้วเปิดใหม่ให้อัตโนมัติ (ข้อมูลล็อกอินไม่หาย)">⟳ ปิด-เปิดใหม่</button> · '
       : '';
   }
-  if (!st) { nums.textContent = ''; stats.title = ''; botAlerts.delete(n); lastBot[n] = null; return; }
+  if (!st) { nums.textContent = ''; stats.title = ''; botAlerts.delete(n); lastBot[n] = null; row.classList.remove('bot-alert'); return; }
   // สถานะบอท (Auto Play) จาก #bot-status ในเกม: ▶ ทำงาน · ■ หยุด (แดง = เพิ่งหยุดจากที่เคยทำงาน → แจ้งเตือน) · 🌙 หน้าประหยัดพลังงาน
   const bot = st.bot;
   if (lastBot[n] === 'running' && bot === 'stopped') {
@@ -137,6 +148,7 @@ function setRowState(n, st) {
   }
   if (bot === 'running') botAlerts.delete(n);
   if (bot) lastBot[n] = bot;
+  row.classList.toggle('bot-alert', botAlerts.has(n)); // แดง = บอทเพิ่งหยุด
   const botHtml = bot === 'running' ? '<span class="bot on" title="Auto Play ทำงานอยู่">▶</span> '
     : bot === 'stopped' ? '<span class="bot ' + (botAlerts.has(n) ? 'alert' : 'off') + '" title="Auto Play หยุดอยู่' + (botAlerts.has(n) ? ' — เพิ่งหยุดจากที่เคยทำงาน' : '') + '">■</span> ' : '';
   const afk = st.autoAfkLast;
@@ -170,10 +182,14 @@ function refreshStatus() {
           if ((data[n].ver || 1) < clientVersion) outdatedNow.push(n);
         }
       });
-      $('totals').textContent = open
-        ? 'เปิดอยู่ ' + open + ' จอ · บอททำงาน ' + running + ' จอ' + (botAlerts.size ? ' · ⚠ บอทหยุด ' + botAlerts.size + ' จอ' : '')
-          + ' · RAM รวม ' + (mem / 1024).toFixed(1) + ' GB · CPU รวม ' + cpu.toFixed(1) + '%'
-        : '';
+      // การ์ดตัวเลขบนสุด
+      $('kpiOpen').textContent = open;
+      $('kpiOpenOf').textContent = 'จาก ' + rowList.children.length + ' จอ';
+      $('kpiBot').textContent = running;
+      $('kpiAlert').textContent = botAlerts.size;
+      $('kpiAlertCard').classList.toggle('active', botAlerts.size > 0);
+      $('kpiMem').textContent = (mem / 1024).toFixed(1);
+      $('kpiCpu').textContent = cpu.toFixed(1);
       updateAlertTitle();
       // จอเปิด/ปิดเปลี่ยน → อัปเดต ● ○ ในตัวเลือกจอของแถบดาเมจ (ไม่สร้างใหม่ทุกรอบ — dropdown ที่เปิดค้างจะได้ไม่ปิดเอง)
       const openKey = [...openNow].sort().join();
@@ -292,6 +308,8 @@ rowList.addEventListener('click', (e) => {
     else openInstance(n);
   } else if (btn.classList.contains('backup-btn')) {
     backup(n, btn);
+  } else if (btn.classList.contains('remove-btn')) {
+    removeScreen(n, btn);
   } else if (btn.classList.contains('update-btn')) {
     restartScreen(n);
   } else if (btn.classList.contains('dmg-btn')) {
@@ -396,6 +414,7 @@ const isDmgOpen = () => !$('dmgPanel').hidden;
 function setDmgPanel(open) {
   $('dmgPanel').hidden = !open;
   document.body.classList.toggle('side-open', open);
+  $('dmgToggle').setAttribute('aria-pressed', String(open));
   lsSet('lumivaraDmgOpen', open ? '1' : '');
   clearTimeout(dmg.timer);
   renderDmgScreens();
@@ -476,6 +495,28 @@ function dmgRender(d) {
     card.append(top, bar, info);
     box.appendChild(card);
   }
+  dmgRenderKills(d.kills || {});
+}
+
+// ฆ่ามอน: แต่ละชื่อมอน = จำนวนตัวที่เราฆ่า + เฉลี่ยต่อตัว: ใช้สกิลไหนกี่ครั้ง (นับรวมที่พลาด), ดาเมจ, เวลา
+function dmgRenderKills(kills) {
+  const box = $('dmgKills');
+  box.textContent = '';
+  const list = Object.entries(kills).sort((a, b) => b[1].kills - a[1].kills);
+  if (!list.length) box.appendChild(dmgCell('ยังไม่ได้ฆ่ามอน (นับเฉพาะตัวที่เราเก็บเอง)', 'side-note'));
+  const avg = (v, k) => (v / k).toFixed(1).replace(/\.0$/, '');
+  for (const [name, k] of list) {
+    const card = document.createElement('div');
+    card.className = 'skill';
+    const top = document.createElement('div');
+    top.className = 'skill-top';
+    const uses = Object.values(k.hits).reduce((a, v) => a + v, 0);
+    top.append(dmgCell(name, 'skill-name'), dmgCell(avg(uses, k.kills) + ' ครั้ง/ตัว', 'skill-total'), dmgCell('×' + k.kills, 'skill-share'));
+    const per = Object.entries(k.hits).sort((a, b) => b[1] - a[1]).map(([s, v]) => skillName(s) + ' ' + avg(v, k.kills)).join(' · ');
+    card.append(top, dmgCell(per, 'kill-skills'),
+      dmgCell('ดาเมจเฉลี่ย ' + fmt(k.dmg / k.kills) + ' · ' + avg(k.ms / 1000, k.kills) + ' วิ/ตัว', 'skill-info'));
+    box.appendChild(card);
+  }
 }
 
 async function dmgPoll() {
@@ -508,10 +549,17 @@ async function dmgPoll() {
   }
 }
 
-$('dmgToggle').addEventListener('click', () => setDmgPanel(true));
+$('dmgToggle').addEventListener('click', () => setDmgPanel(!isDmgOpen()));
 $('dmgClose').addEventListener('click', () => setDmgPanel(false));
 $('dmgScreen').addEventListener('change', (e) => dmgSelect(e.target.value));
 $('dmgOnlyCrit').addEventListener('change', (e) => $('dmgLog').classList.toggle('only-crit', e.target.checked));
+// 🐞 บันทึกข้อมูลดีบัก (เหตุการณ์ดาเมจ/การ์ดล่าสุด) ของจอที่เลือกเป็นไฟล์ — ใช้ตอนดาเมจบางแบบไม่ถูกนับ
+$('dmgDebug').addEventListener('click', () => {
+  if (!dmg.n) return;
+  post('/dmgdebug/' + dmg.n)
+    .then((data) => alert(data.ok ? '🐞 บันทึก ' + data.count + ' เหตุการณ์ไว้ที่ ' + data.path : 'บันทึกไม่สำเร็จ: ' + data.error))
+    .catch(fail);
+});
 $('dmgReset').addEventListener('click', () => {
   if (!dmg.n || !confirm('ล้างตัวเลขดาเมจของจอ "' + nameOf(dmg.n) + '" แล้วเริ่มนับใหม่?')) return;
   post('/instance/' + dmg.n + '/dmgReset').then((data) => { if (!data.ok) $('dmgMsg').textContent = data.error; }).catch(fail);
@@ -522,8 +570,7 @@ startPip.checked = lsGet('lumivaraStartPip') === '1';
 startPip.addEventListener('change', () => lsSet('lumivaraStartPip', startPip.checked ? '1' : ''));
 displaySelect.addEventListener('change', () => lsSet('lumivaraDisplay', displaySelect.value));
 
-$('addScreen').addEventListener('click', () => changeCount('/add-screen'));
-$('removeScreen').addEventListener('click', () => changeCount('/remove-screen'));
+$('addScreen').addEventListener('click', addScreen);
 
 $('updateAll').addEventListener('click', restartOutdated);
 

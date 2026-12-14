@@ -6,20 +6,50 @@
 // ชื่อฟิลด์ของแต่ละ shape ส่งมาครั้งเดียวใน snapshot.es = [[shapeId, "type", "x", "y", "player", "mob", "damage", ...]]
 // (shape ต่างกันในแต่ละการเชื่อมต่อ ต้องจำต่อ socket) · player 0 = ตัวเรา, อื่น ๆ = ผู้เล่นอื่น (เลข n)
 // hit ที่มี incoming = ดาเมจที่เราโดน (ไม่นับ) · ชื่อมอนมาตอน defeat (หลังตีครั้งสุดท้าย)
-// เหตุการณ์ hit ไม่บอกสกิล → ใช้สกิลล่าสุดของเรา (event skill/casting) ภายใน SKILL_WINDOW_MS ไม่งั้นนับเป็นตีปกติ
+// ที่มาของดาเมจ (ฟิลด์ที่ client เกมอ่านจาก hit): skill (+castId) = สกิล, dot = ดาเมจต่อเนื่อง, summon = ตัวที่เราเรียกออกมาตี,
+//   double + hits[] = ตีเบิ้ล (damage = รวม) · ถ้า hit ไม่มี skill → ใช้สกิลล่าสุดของเรา (event skill/casting) ภายใน SKILL_WINDOW_MS
+//   ไม่งั้นนับเป็นตีปกติ · ดาเมจจากการ์ด (เช่น Glitch Drone Card) ยังไม่รู้รูปแบบแน่ชัด — มี cardFx (เอฟเฟกต์การ์ด) แยกมา
+// ดีบัก: เก็บเหตุการณ์ล่าสุดที่เกี่ยวกับดาเมจ/การ์ด (ทุกผู้เล่น) ไว้ใน d.debug ให้ปุ่ม 🐞 ในหน้า console บันทึกเป็นไฟล์ไว้ตรวจ
 (() => {
   if (window.__lvDmg) return;
-  const MAX_LOG = 5000, SKILL_WINDOW_MS = 1500;
-  const d = window.__lvDmg = { seq: 0, resets: 0, log: [], skills: {}, names: {}, first: 0, last: 0 };
+  const MAX_LOG = 5000, SKILL_WINDOW_MS = 1500, MAX_DEBUG = 600;
+  const d = window.__lvDmg = { seq: 0, resets: 0, log: [], skills: {}, names: {}, first: 0, last: 0, debug: [], shapes: {} };
   let lastSkill = '', lastSkillAt = 0;
+  // ฆ่ามอน: นับทุกครั้งที่เราตีโดนมอนแต่ละตัว (รวมพลาด) แยกตามสกิล จนเกิด defeat ของมอนตัวนั้น
+  // pending[mob] = { t, dmg, hits: {skill: n} } · ฆ่าโดยเรา (defeat player 0) → รวมเข้า d.kills[ชื่อมอน]
+  // มอนที่คนอื่นฆ่า/ตีค้างไว้ = ทิ้ง · d.kills[name] = { kills, dmg, ms, hits: {skill: รวมครั้ง} } (หารด้วย kills = เฉลี่ยต่อตัว)
+  let pending = {};
+  d.kills = {};
+  function skillOf(e, now) {
+    let skill = e.skill || (e.summon !== undefined ? 'summon' : e.dot ? 'dot' : now - lastSkillAt < SKILL_WINDOW_MS ? lastSkill : 'attack');
+    if (e.skill && e.dot) skill += ' (dot)';
+    return skill;
+  }
+  function trackHit(e) {
+    if (e.mob === undefined) return;
+    const now = Date.now(), skill = skillOf(e, now);
+    const p = pending[e.mob] || (pending[e.mob] = { t: now, dmg: 0, hits: {} });
+    p.dmg += e.damage > 0 ? e.damage : 0;
+    p.hits[skill] = (p.hits[skill] || 0) + 1;
+  }
+  function onDefeat(e) {
+    const p = pending[e.mob];
+    delete pending[e.mob];
+    if (!p || e.player !== 0 || !e.name) return;
+    const k = d.kills[e.name] || (d.kills[e.name] = { kills: 0, dmg: 0, ms: 0, hits: {} });
+    k.kills++; k.dmg += p.dmg; k.ms += Date.now() - p.t;
+    for (const s in p.hits) k.hits[s] = (k.hits[s] || 0) + p.hits[s];
+    const old = Date.now() - 120000; // มอนที่ตีค้างไว้นานเกิน 2 นาที (หนีไป/คนอื่นเก็บ) — ทิ้ง กันค้างในหน่วยความจำ
+    for (const m in pending) if (pending[m].t < old) delete pending[m];
+  }
 
   d.reset = () => {
-    d.log = []; d.skills = {}; d.first = d.last = 0; d.resets++;
+    d.log = []; d.skills = {}; d.kills = {}; pending = {}; d.first = d.last = 0; d.resets++;
   };
 
   function record(e) {
     const now = Date.now();
-    const skill = e.skill || (now - lastSkillAt < SKILL_WINDOW_MS ? lastSkill : 'attack');
+    const skill = skillOf(e, now);
     d.log.push({ i: ++d.seq, t: now, dmg: e.damage, crit: !!e.critical, mob: e.mob, skill });
     if (d.log.length > MAX_LOG) d.log.splice(0, d.log.length - MAX_LOG);
     const s = d.skills[skill] || (d.skills[skill] = { hits: 0, dmg: 0, crits: 0, best: 0 });
@@ -31,20 +61,30 @@
   function onMessage(shapes, ev) {
     if (typeof ev.data !== 'string' || ev.data.indexOf('"events"') < 0) return;
     const msg = JSON.parse(ev.data);
-    for (const [id, ...fields] of msg.es || []) shapes[id] = fields;
+    for (const [id, ...fields] of msg.es || []) { shapes[id] = fields; d.shapes[id] = fields; }
     for (const raw of msg.events || []) {
       let e = raw;
       if (Array.isArray(raw)) {
         e = {};
         (shapes[raw[0]] || []).forEach((k, i) => { e[k] = raw[i + 1]; });
       }
-      if (!e || e.player !== 0) continue;
+      if (!e) continue;
+      // ดีบัก: ทุกเหตุการณ์ที่มีดาเมจ หรือเป็นของเรา (ยกเว้นอีโมต) หรือเป็นเอฟเฟกต์การ์ด
+      if ((e.damage !== undefined || e.player === 0 || e.type === 'cardFx' || e.summon !== undefined) && e.type !== 'emote') {
+        d.debug.push({ t: Date.now(), raw: Array.isArray(raw) ? raw : undefined, ...e });
+        if (d.debug.length > MAX_DEBUG) d.debug.splice(0, d.debug.length - MAX_DEBUG);
+      }
+      if (e.player !== 0) continue;
       if ((e.type === 'skill' || e.type === 'casting') && e.skill) { lastSkill = e.skill; lastSkillAt = Date.now(); }
       else if (e.type === 'defeat' && e.name) {
+        onDefeat(e);
         if (Object.keys(d.names).length > 2000) d.names = {}; // เลขมอนวนใช้ใหม่ได้ ไม่ต้องเก็บนาน
         d.names[e.mob] = e.name;
       }
-      else if (e.type === 'hit' && !e.incoming && e.damage > 0) record(e);
+      else if (e.type === 'hit' && !e.incoming) {
+        trackHit(e);
+        if (e.damage > 0) record(e);
+      }
     }
   }
 

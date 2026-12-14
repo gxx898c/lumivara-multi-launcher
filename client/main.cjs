@@ -18,7 +18,7 @@ const FPS_CHOICES = [0, 20, 10, 5]; // 0 = ไม่จำกัด (เหม�
 let hiddenFps = FPS_CHOICES.includes(Number(arg('hidden-fps'))) ? Number(arg('hidden-fps')) : 0;
 // เวอร์ชันโค้ดหน้าต่างเกม — เพิ่มทุกครั้งที่เพิ่ม/เปลี่ยนคำสั่ง ให้ตรงกับ CLIENT_VERSION ใน server.js
 // launcher ใช้เทียบว่าจอที่เปิดอยู่ต้องปิด-เปิดใหม่เพื่อใช้โค้ดใหม่หรือไม่
-const CLIENT_VERSION = 8;
+const CLIENT_VERSION = 10;
 // ชื่อบนแถบหน้าต่าง/taskbar = ชื่อจอ + เวอร์ชัน (launcher ที่เปิดหน้าต่างนี้ ส่งมาทาง --lv-launcher-version) ไว้เทียบเวลามีปัญหา
 // เช่น "Main — Launcher v1.1.0 · build a7de5d4 · client v5" · แถบ PiP ใช้แค่ชื่อจอ (พื้นที่เล็ก)
 const launcherVersion = arg('launcher-version').replace(/[\x00-\x1f\x7f]/g, '').slice(0, 80);
@@ -420,8 +420,14 @@ async function readDamage(since) {
     const d = window.__lvDmg;
     if (!d) return { ok: false, error: 'ตัวนับดาเมจยังไม่ทำงาน (รีเฟรชเกม 1 ครั้ง)' };
     return { ok: true, seq: d.seq, resets: d.resets, first: d.first, last: d.last, now: Date.now(),
-      skills: d.skills, names: d.names, log: d.log.filter((x) => x.i > ${n}).slice(-1000) };
+      skills: d.skills, names: d.names, kills: d.kills, log: d.log.filter((x) => x.i > ${n}).slice(-1000) };
   })()`);
+}
+// ข้อมูลดีบักของตัวนับดาเมจ: เหตุการณ์ล่าสุดที่เกี่ยวกับดาเมจ/การ์ด + ชื่อฟิลด์ของแต่ละ shape (ปุ่ม 🐞 ในหน้า console)
+async function readDamageDebug() {
+  const wc = gameView?.webContents;
+  if (!wc || wc.isDestroyed()) throw new Error('เกมยังไม่พร้อม');
+  return wc.executeJavaScript('window.__lvDmg ? { ok: true, debug: window.__lvDmg.debug, shapes: window.__lvDmg.shapes } : { ok: false, error: "ตัวนับดาเมจยังไม่ทำงาน" }');
 }
 async function resetDamage() {
   const wc = gameView?.webContents;
@@ -472,6 +478,9 @@ function startControlServer() {
     if (req.headers['x-lumivara'] !== '1' || !/^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host || '')) return send(403, { ok: false });
     if (req.method === 'GET' && req.url === '/state') return send(200, state());
     if (req.method === 'GET' && req.url === '/displays') return send(200, displays());
+    if (req.method === 'GET' && req.url === '/damage-debug') {
+      return send(200, await readDamageDebug().catch((err) => ({ ok: false, error: String(err.message || err) })));
+    }
     if (req.method === 'GET' && /^\/damage(\?|$)/.test(req.url)) {
       try {
         return send(200, await readDamage(new URL(req.url, 'http://127.0.0.1').searchParams.get('since')));

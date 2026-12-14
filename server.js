@@ -18,8 +18,8 @@ const MAX_INSTANCES = 50; // พอร์ตควบคุมใช้ 4401-445
 // 1 = ไม่มี ver (ก่อน capture/click), 2 = มี capture/click (OCR), 3 = OCR อ่านหน้าต่างเล็กได้ (ขยาย 3 เท่า + ปรับเกณฑ์ตัวขาว)
 // 4 = มี GET /element (หาปุ่ม HTML จาก id — AFK ใช้แทน OCR), 5 = ชื่อหน้าต่างแสดงเวอร์ชัน launcher/client
 // 6 = /state มี loads/bot/saver (AFK อัตโนมัติหลังโหลดใหม่ + สถานะบอท), 7 = แก้การตรวจว่าแสดงอยู่ (องค์ประกอบ fixed)
-// 8 = ตัวนับดาเมจ (GET /damage, action dmgReset)
-const CLIENT_VERSION = 8;
+// 8 = ตัวนับดาเมจ (GET /damage, action dmgReset), 9 = ที่มาดาเมจ (summon/dot) + GET /damage-debug, 10 = สถิติฆ่ามอน (kills)
+const CLIENT_VERSION = 10;
 const OUTDATED = 'จอนี้ยังใช้โค้ดหน้าต่างเกมรุ่นเก่า — ปิดจอแล้วเปิดใหม่ 1 ครั้ง';
 const FPS_CHOICES = [0, 20, 10, 5]; // เฟรมเรตเกมตอนซ่อน — 0 = ไม่จำกัด (ค่าเดิม)
 const ACTIONS = ['pip', 'fullscreen', 'refresh', 'mute', 'focus', 'hide', 'show', 'toggleHide', 'quit', 'dmgReset'];
@@ -32,6 +32,7 @@ const DEFAULT_CONFIG = {
   autoAfk: [], // จอที่ให้เข้าหน้าประหยัดพลังงานเองทุกครั้งที่เกมโหลดใหม่ (เปิด/รีเฟรช/กู้คืน)
   dataDirs: {}, // โฟลเดอร์ข้อมูลเฉพาะจอ เช่น { "6": "saved\\Instance6" } — ไม่ระบุ = <instancesDir>\InstanceN
   order: [], // ลำดับแถวในหน้าเว็บ/การจัดเรียง (เลขจอ) — ไม่ระบุ = 1, 2, 3, …
+  removed: [], // จอที่กด "ลบจอ" (ซ่อนแถว ไม่แตะโฟลเดอร์ข้อมูล) — กด + เพิ่มจอ จะได้เบอร์เหล่านี้กลับมาก่อน
 };
 
 const cleanTitle = (t) => (typeof t === 'string' ? t.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 60) : '');
@@ -61,6 +62,7 @@ function loadConfig() {
       hiddenFps: FPS_CHOICES.includes(parsed.hiddenFps) ? parsed.hiddenFps : DEFAULT_CONFIG.hiddenFps,
       dataDirs,
       order: Array.isArray(parsed.order) ? parsed.order.filter(isScreen) : [],
+      removed: Array.isArray(parsed.removed) ? [...new Set(parsed.removed.filter(isScreen))].sort((a, b) => a - b) : [],
     };
   } catch (_) {
     saveConfig(DEFAULT_CONFIG);
@@ -125,8 +127,8 @@ function callInstance(n, method, urlPath) {
 
 async function getStatusSnapshot() {
   const status = {};
-  await Promise.all(Array.from({ length: CONFIG.instanceCount }, async (_, i) => {
-    status[i + 1] = await callInstance(i + 1, 'GET', '/state');
+  await Promise.all(screenOrder().map(async (n) => {
+    status[n] = await callInstance(n, 'GET', '/state');
   }));
   return status;
 }
@@ -348,7 +350,7 @@ async function autoAfkTick() {
   autoAfkTicking = true;
   try {
     for (const n of CONFIG.autoAfk) {
-      if (n > CONFIG.instanceCount || afkRunning.has(n)) continue;
+      if (!isActive(n) || afkRunning.has(n)) continue;
       const st = await callInstance(n, 'GET', '/state');
       if (!st || (st.ver || 1) < CLIENT_VERSION) { delete afkSeen[n]; delete afkDue[n]; continue; }
       const loads = st.loads || 0;
@@ -477,7 +479,7 @@ async function backupInstance(n) {
 // เปิดจอที่ติ๊ก "อัตโนมัติ" ไว้ ตอน launcher เริ่มทำงาน (ข้ามจอที่เปิดอยู่แล้ว)
 async function autoStartScreens() {
   const status = await getStatusSnapshot();
-  const todo = CONFIG.autoStart.filter((n) => n <= CONFIG.instanceCount && !status[n]);
+  const todo = CONFIG.autoStart.filter((n) => isActive(n) && !status[n]);
   todo.forEach((n, i) => setTimeout(() => {
     try { launchInstance(n, false); } catch (err) { console.error(`เปิดจอที่ ${n} อัตโนมัติไม่สำเร็จ:`, err.message); }
   }, i * 1000));
@@ -486,9 +488,11 @@ async function autoStartScreens() {
 // การตั้งค่าสำหรับหน้าเว็บ (public/app.js ใช้สร้างแถวจอและช่องตั้งค่า)
 // ลำดับจอที่ใช้จริง: ตาม CONFIG.order (ตัดเลขที่เกินจำนวนจอ/ซ้ำ) แล้วต่อท้ายด้วยจอที่ยังไม่อยู่ในลำดับ
 // การย้ายลำดับไม่แตะข้อมูลใดๆ — จอที่ N ยังใช้โฟลเดอร์และพอร์ตเดิม
+// จอที่กด "ลบจอ" ไว้ (CONFIG.removed) ไม่อยู่ในลำดับ ไม่มีแถว และสั่งงานไม่ได้ จนกว่าจะเพิ่มกลับ
+const isActive = (n) => Number.isInteger(n) && n >= 1 && n <= CONFIG.instanceCount && !CONFIG.removed.includes(n);
 function screenOrder() {
-  const order = [...new Set(CONFIG.order.filter((n) => n <= CONFIG.instanceCount))];
-  for (let n = 1; n <= CONFIG.instanceCount; n++) if (!order.includes(n)) order.push(n);
+  const order = [...new Set(CONFIG.order.filter(isActive))];
+  for (let n = 1; n <= CONFIG.instanceCount; n++) if (isActive(n) && !order.includes(n)) order.push(n);
   return order;
 }
 
@@ -558,7 +562,7 @@ const server = http.createServer(async (req, res) => {
     const dmg = req.method === 'GET' && req.url.match(/^\/damage\/(\d+)(?:\?since=(\d+))?$/);
     if (dmg) {
       const n = Number(dmg[1]);
-      if (!(n >= 1 && n <= CONFIG.instanceCount)) return sendJson(res, 400, { ok: false, error: 'invalid instance number' });
+      if (!isActive(n)) return sendJson(res, 400, { ok: false, error: 'invalid instance number' });
       const st = await callInstance(n, 'GET', '/state');
       if (!st) return sendJson(res, 200, { ok: false, error: 'จอนี้ไม่ได้เปิดอยู่' });
       if ((st.ver || 1) < 8) return sendJson(res, 200, { ok: false, error: OUTDATED });
@@ -568,10 +572,10 @@ const server = http.createServer(async (req, res) => {
     if (req.method !== 'POST') return sendJson(res, 404, { ok: false, error: 'not found' });
 
     // คำสั่งที่ระบุจอ: /<คำสั่ง>/<n> หรือ /instance/<n>/<action>
-    const screenMatch = req.url.match(/^\/(launch|title|autostart|autoafk|backup|key|afk|restart)\/(\d+)$/);
+    const screenMatch = req.url.match(/^\/(launch|title|autostart|autoafk|backup|key|afk|restart|dmgdebug|remove)\/(\d+)$/);
     const actionMatch = req.url.match(/^\/instance\/(\d+)\/(\w+)$/);
     const n = Number((screenMatch || actionMatch || [])[screenMatch ? 2 : 1]);
-    if ((screenMatch || actionMatch) && !(n >= 1 && n <= CONFIG.instanceCount)) {
+    if ((screenMatch || actionMatch) && !isActive(n)) {
       return sendJson(res, 400, { ok: false, error: 'invalid instance number' });
     }
 
@@ -588,6 +592,32 @@ const server = http.createServer(async (req, res) => {
           updateConfig({ titles });
           await callInstance(n, 'POST', '/action/title?t=' + encodeURIComponent(title)); // เปลี่ยนชื่อหน้าต่างที่เปิดอยู่ด้วย
           return sendJson(res, 200, { ok: true, title });
+        }
+        case 'dmgdebug': {
+          // ปุ่ม 🐞 ในแถบดาเมจ: บันทึกเหตุการณ์ดาเมจ/การ์ดล่าสุดของจอนี้เป็นไฟล์ dmg-debug/screenN-<เวลา>.json ไว้ตรวจรูปแบบข้อมูลเกม
+          const st = await callInstance(n, 'GET', '/state');
+          if (!st) return sendJson(res, 200, { ok: false, error: 'จอนี้ไม่ได้เปิดอยู่' });
+          if ((st.ver || 1) < 9) return sendJson(res, 200, { ok: false, error: OUTDATED });
+          const data = await callInstance(n, 'GET', '/damage-debug');
+          if (!data || !data.ok) return sendJson(res, 200, { ok: false, error: (data && data.error) || 'อ่านข้อมูลไม่ได้' });
+          const dir = path.join(__dirname, 'dmg-debug');
+          fs.mkdirSync(dir, { recursive: true });
+          const file = path.join(dir, `screen${n}-${new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15)}.json`);
+          fs.writeFileSync(file, JSON.stringify({ screen: n, title: titleOf(n), savedAt: new Date().toISOString(), ...data }, null, 1));
+          return sendJson(res, 200, { ok: true, path: path.relative(__dirname, file), count: data.debug.length });
+        }
+        case 'remove': {
+          // "ลบจอ": ซ่อนแถวนี้ออกจากหน้าเว็บเท่านั้น — ไม่ลบโฟลเดอร์ InstanceN, ชื่อจอ หรือ backup
+          // จออื่นใช้เบอร์/โฟลเดอร์/พอร์ตเดิม (ไม่เลื่อนเลข ไม่งั้นตัวละครสลับจอกัน)
+          if (screenOrder().length <= 1) return sendJson(res, 400, { ok: false, error: 'ต้องเหลืออย่างน้อย 1 จอ' });
+          if (backingUp.has(n)) return sendJson(res, 400, { ok: false, error: 'กำลังสำรองข้อมูลจอนี้อยู่' });
+          if (await callInstance(n, 'GET', '/state')) return sendJson(res, 400, { ok: false, error: `ปิดจอที่ ${n} ก่อนลบ` });
+          const drop = (list) => list.filter((x) => x !== n);
+          updateConfig({
+            removed: [...CONFIG.removed, n].sort((a, b) => a - b),
+            order: drop(CONFIG.order), autoStart: drop(CONFIG.autoStart), autoAfk: drop(CONFIG.autoAfk),
+          });
+          return sendJson(res, 200, { ok: true });
         }
         case 'restart':
           await restartInstance(n);
@@ -637,18 +667,16 @@ const server = http.createServer(async (req, res) => {
       case '/quit-all':
         await quitAll();
         return sendJson(res, 200, { ok: true });
-      case '/add-screen':
+      case '/add-screen': {
+        // ใช้เบอร์ที่เคยลบไว้ก่อน (เล็กสุด) ไม่งั้นเพิ่มเบอร์ใหม่ต่อท้าย — จอที่ได้กลับมาอยู่แถวล่างสุด
+        const reuse = CONFIG.removed[0];
+        if (reuse) {
+          updateConfig({ removed: CONFIG.removed.slice(1) });
+          return sendJson(res, 200, { ok: true, n: reuse });
+        }
         if (CONFIG.instanceCount >= MAX_INSTANCES) return sendJson(res, 400, { ok: false, error: `เพิ่มได้สูงสุด ${MAX_INSTANCES} จอ` });
         updateConfig({ instanceCount: CONFIG.instanceCount + 1 });
-        return sendJson(res, 200, { ok: true, count: CONFIG.instanceCount });
-      case '/remove-screen': {
-        // แค่ซ่อนแถวสุดท้าย — ไม่ลบโฟลเดอร์ InstanceN ชื่อจอ หรือการตั้งค่าใดๆ
-        const last = CONFIG.instanceCount;
-        if (last <= 1) return sendJson(res, 400, { ok: false, error: 'ต้องมีอย่างน้อย 1 จอ' });
-        if (await callInstance(last, 'GET', '/state')) return sendJson(res, 400, { ok: false, error: `ปิดจอที่ ${last} ก่อนลดจำนวนจอ` });
-        // เอาจอนี้ออกจากลำดับด้วย — กด + กลับมาจะต่อท้ายเหมือนจอใหม่
-        updateConfig({ instanceCount: last - 1, order: CONFIG.order.filter((n) => n !== last) });
-        return sendJson(res, 200, { ok: true, count: CONFIG.instanceCount });
+        return sendJson(res, 200, { ok: true, n: CONFIG.instanceCount });
       }
       case '/config': {
         const body = await readJson(req);
@@ -659,10 +687,11 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true });
       }
       case '/order': {
-        // ต้องเป็นการสลับลำดับของจอ 1..instanceCount ครบทุกจอ ไม่ขาดไม่ซ้ำ
+        // ต้องเป็นการสลับลำดับของจอที่ใช้งานอยู่ครบทุกจอ ไม่ขาดไม่ซ้ำ (ไม่รวมจอที่ลบไว้)
         const { order } = await readJson(req);
-        const ok = Array.isArray(order) && order.length === CONFIG.instanceCount
-          && new Set(order).size === order.length && order.every((n) => Number.isInteger(n) && n >= 1 && n <= CONFIG.instanceCount);
+        const active = screenOrder();
+        const ok = Array.isArray(order) && order.length === active.length
+          && new Set(order).size === order.length && order.every(isActive);
         if (!ok) return sendJson(res, 400, { ok: false, error: 'ลำดับจอไม่ถูกต้อง' });
         updateConfig({ order });
         return sendJson(res, 200, { ok: true });

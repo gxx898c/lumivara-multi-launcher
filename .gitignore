@@ -19,3 +19,6 @@ ocr-debug/
 node_modules/
 *.log
 .claude/
+
+# ข้อมูลดีบักตัวนับดาเมจ (ปุ่ม 🐞)
+dmg-debug/
