@@ -18,7 +18,7 @@ const FPS_CHOICES = [0, 20, 10, 5]; // 0 = ไม่จำกัด (เหม�
 let hiddenFps = FPS_CHOICES.includes(Number(arg('hidden-fps'))) ? Number(arg('hidden-fps')) : 0;
 // เวอร์ชันโค้ดหน้าต่างเกม — เพิ่มทุกครั้งที่เพิ่ม/เปลี่ยนคำสั่ง ให้ตรงกับ CLIENT_VERSION ใน server.js
 // launcher ใช้เทียบว่าจอที่เปิดอยู่ต้องปิด-เปิดใหม่เพื่อใช้โค้ดใหม่หรือไม่
-const CLIENT_VERSION = 10;
+const CLIENT_VERSION = 11;
 // ชื่อบนแถบหน้าต่าง/taskbar = ชื่อจอ + เวอร์ชัน (launcher ที่เปิดหน้าต่างนี้ ส่งมาทาง --lv-launcher-version) ไว้เทียบเวลามีปัญหา
 // เช่น "Main — Launcher v1.1.0 · build a7de5d4 · client v5" · แถบ PiP ใช้แค่ชื่อจอ (พื้นที่เล็ก)
 const launcherVersion = arg('launcher-version').replace(/[\x00-\x1f\x7f]/g, '').slice(0, 80);
@@ -412,15 +412,23 @@ async function clickAt(params) {
 
 // ดาเมจที่ตัวเราตี (เก็บโดย damage-meter.js ในหน้าเกม) — คืนเฉพาะรายการใหม่กว่า since (เลขลำดับ)
 // พร้อมสรุปแยกสกิล และชื่อมอนที่รู้แล้ว (ชื่อมาตอนมอนตาย) · เกมโหลดใหม่ = เริ่มนับใหม่
-async function readDamage(since) {
+// summary = ยอดสรุปสั้น ๆ สำหรับตัวเลขในแถวจอของหน้า console (DPS 10 วิ + รายได้ ไม่มี log/รายการ)
+async function readDamage(since, summary) {
   const wc = gameView?.webContents;
   if (!wc || wc.isDestroyed()) throw new Error('เกมยังไม่พร้อม');
   const n = Math.max(0, Number(since) || 0);
   return wc.executeJavaScript(`(() => {
     const d = window.__lvDmg;
     if (!d) return { ok: false, error: 'ตัวนับดาเมจยังไม่ทำงาน (รีเฟรชเกม 1 ครั้ง)' };
+    if (${summary ? 1 : 0}) {
+      const now = Date.now(); let sum = 0;
+      for (let i = d.log.length - 1; i >= 0 && d.log[i].t > now - 10000; i--) sum += d.log[i].dmg;
+      const e = d.econView ? d.econView() : null;
+      if (e) delete e.items;
+      return { ok: true, now, dps10: sum / 10, econ: e };
+    }
     return { ok: true, seq: d.seq, resets: d.resets, first: d.first, last: d.last, now: Date.now(),
-      skills: d.skills, names: d.names, kills: d.kills, log: d.log.filter((x) => x.i > ${n}).slice(-1000) };
+      skills: d.skills, names: d.names, kills: d.kills, econ: d.econView ? d.econView() : null, log: d.log.filter((x) => x.i > ${n}).slice(-1000) };
   })()`);
 }
 // ข้อมูลดีบักของตัวนับดาเมจ: เหตุการณ์ล่าสุดที่เกี่ยวกับดาเมจ/การ์ด + ชื่อฟิลด์ของแต่ละ shape (ปุ่ม 🐞 ในหน้า console)
@@ -483,7 +491,7 @@ function startControlServer() {
     }
     if (req.method === 'GET' && /^\/damage(\?|$)/.test(req.url)) {
       try {
-        return send(200, await readDamage(new URL(req.url, 'http://127.0.0.1').searchParams.get('since')));
+        return send(200, await readDamage(new URL(req.url, 'http://127.0.0.1').searchParams.get('since'), /[?&]summary=1/.test(req.url)));
       } catch (err) {
         return send(500, { ok: false, error: String(err.message || err) });
       }

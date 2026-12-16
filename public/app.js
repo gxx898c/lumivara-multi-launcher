@@ -98,12 +98,14 @@ function fillSettings(cfg) {
 
 // --- สถานะ ---
 const openNow = new Set(); // เลขจอ (string) ที่เปิดอยู่ จาก /status ล่าสุด
+const verOf = {}; // เวอร์ชันโค้ดหน้าต่างเกมของแต่ละจอ (0 = ปิด)
 let clientVersion = 1; // เวอร์ชันโค้ดหน้าต่างเกมที่ launcher ต้องการ (จาก /config)
 
 // st = สถานะจาก /status (null = จอปิดอยู่)
 function setRowState(n, st) {
   n = String(n);
   if (st) openNow.add(n); else openNow.delete(n);
+  verOf[n] = st ? st.ver || 1 : 0;
   const row = rowList.querySelector('.row[data-n="' + n + '"]');
   if (!row) return;
   const btn = row.querySelector('.toggle-btn');
@@ -139,7 +141,7 @@ function setRowState(n, st) {
       : mode === 'outdated' ? '<button class="update-btn" title="จอนี้เปิดไว้ก่อนอัปเดต ยังใช้โค้ดหน้าต่างเกมรุ่นเก่า — คลิกเพื่อปิดแล้วเปิดใหม่ให้อัตโนมัติ (ข้อมูลล็อกอินไม่หาย)">⟳ ปิด-เปิดใหม่</button> · '
       : '';
   }
-  if (!st) { nums.textContent = ''; stats.title = ''; botAlerts.delete(n); lastBot[n] = null; row.classList.remove('bot-alert'); return; }
+  if (!st) { row.querySelector('.live').textContent = ''; nums.textContent = ''; stats.title = ''; botAlerts.delete(n); lastBot[n] = null; row.classList.remove('bot-alert'); return; }
   // สถานะบอท (Auto Play) จาก #bot-status ในเกม: ▶ ทำงาน · ■ หยุด (แดง = เพิ่งหยุดจากที่เคยทำงาน → แจ้งเตือน) · 🌙 หน้าประหยัดพลังงาน
   const bot = st.bot;
   if (lastBot[n] === 'running' && bot === 'stopped') {
@@ -313,7 +315,7 @@ rowList.addEventListener('click', (e) => {
   } else if (btn.classList.contains('update-btn')) {
     restartScreen(n);
   } else if (btn.classList.contains('dmg-btn')) {
-    if (!isDmgOpen()) { dmg.n = n; setDmgPanel(true); } else dmgSelect(n);
+    dmg.n = n; lsSet('lumivaraDmgScreen', n); setDmgPanel(true);
   } else if (btn.dataset.act) {
     instanceAction(n, btn.dataset.act);
   }
@@ -411,11 +413,14 @@ function renderDmgScreens() {
 
 const isDmgOpen = () => !$('dmgPanel').hidden;
 
+// แท็บ "จอ" ↔ "สถิติ" (open = แท็บสถิติ) · จำแท็บล่าสุดไว้ใน localStorage
 function setDmgPanel(open) {
   $('dmgPanel').hidden = !open;
-  document.body.classList.toggle('side-open', open);
-  $('dmgToggle').setAttribute('aria-pressed', String(open));
+  $('viewScreens').hidden = open;
+  $('tabStats').setAttribute('aria-selected', String(open));
+  $('tabScreens').setAttribute('aria-selected', String(!open));
   lsSet('lumivaraDmgOpen', open ? '1' : '');
+  window.scrollTo(0, 0);
   clearTimeout(dmg.timer);
   renderDmgScreens();
   if (open) dmgSelect(dmg.n, true);
@@ -496,6 +501,28 @@ function dmgRender(d) {
     box.appendChild(card);
   }
   dmgRenderKills(d.kills || {});
+  dmgRenderEcon(d.econ, d.now);
+}
+
+// รายได้: EXP/ชม., silver/นาที (ของ misc ที่เก็บได้ × ราคาขายร้านค้า) เฉลี่ยตั้งแต่ได้ของ/EXP ครั้งแรก
+function dmgRenderEcon(e, now) {
+  const mins = e && e.since ? Math.max(1, (now - e.since) / 60000) : 0;
+  const rate = (v, per) => (mins ? fmt((v / mins) * per) : '–');
+  $('ecoBase').textContent = e ? rate(e.baseExp, 60) : '–';
+  $('ecoJob').textContent = e ? rate(e.jobExp, 60) : '–';
+  $('ecoSilver').textContent = e ? rate(e.silver, 1) : '–';
+  $('ecoKills').textContent = e ? rate(e.kills, 60) : '–';
+  $('ecoInfo').textContent = !e ? 'จอนี้ใช้โค้ดเก่า — กด ⟳ ปิด-เปิดใหม่' : !mins ? 'ยังไม่มีข้อมูล — รอฆ่ามอน/เก็บของ'
+    : 'รวม ' + fmt(e.baseExp) + ' Base · ' + fmt(e.jobExp) + ' Job · ' + fmt(e.silver) + ' Silver ใน ' + Math.round(mins) + ' นาที'
+      + (e.priced ? '' : ' (ยังโหลดราคาไอเท็มไม่ได้)');
+  const box = $('ecoItems');
+  box.textContent = '';
+  for (const it of (e ? e.items : []).sort((a, b) => b.silver - a.silver || b.n - a.n)) {
+    const row = document.createElement('div');
+    row.append(dmgCell(it.name, 'n'), dmgCell('×' + fmt(it.n), 'q'), dmgCell(it.price === null ? '?' : fmt(it.silver), 's'));
+    row.title = it.price === null ? it.id : it.id + ' · ' + fmt(it.price) + ' Silver/ชิ้น';
+    box.appendChild(row);
+  }
 }
 
 // ฆ่ามอน: แต่ละชื่อมอน = จำนวนตัวที่เราฆ่า + เฉลี่ยต่อตัว: ใช้สกิลไหนกี่ครั้ง (นับรวมที่พลาด), ดาเมจ, เวลา
@@ -549,8 +576,14 @@ async function dmgPoll() {
   }
 }
 
-$('dmgToggle').addEventListener('click', () => setDmgPanel(!isDmgOpen()));
-$('dmgClose').addEventListener('click', () => setDmgPanel(false));
+$('tabStats').addEventListener('click', () => { if (!isDmgOpen()) setDmgPanel(true); });
+$('tabScreens').addEventListener('click', () => { if (isDmgOpen()) setDmgPanel(false); });
+// ← / → สลับแท็บเมื่อแท็บมีโฟกัส
+for (const t of ['tabScreens', 'tabStats']) $(t).addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  setDmgPanel(!isDmgOpen());
+  $(isDmgOpen() ? 'tabStats' : 'tabScreens').focus();
+});
 $('dmgScreen').addEventListener('change', (e) => dmgSelect(e.target.value));
 $('dmgOnlyCrit').addEventListener('change', (e) => $('dmgLog').classList.toggle('only-crit', e.target.checked));
 // 🐞 บันทึกข้อมูลดีบัก (เหตุการณ์ดาเมจ/การ์ดล่าสุด) ของจอที่เลือกเป็นไฟล์ — ใช้ตอนดาเมจบางแบบไม่ถูกนับ
@@ -564,6 +597,33 @@ $('dmgReset').addEventListener('click', () => {
   if (!dmg.n || !confirm('ล้างตัวเลขดาเมจของจอ "' + nameOf(dmg.n) + '" แล้วเริ่มนับใหม่?')) return;
   post('/instance/' + dmg.n + '/dmgReset').then((data) => { if (!data.ok) $('dmgMsg').textContent = data.error; }).catch(fail);
 });
+
+// --- ตัวเลขสดในแถวจอ: DPS 10 วิ · Base EXP/ชม. · Silver/นาที (ทุก 5 วิ, เฉพาะจอที่เปิดและเป็น client v11+) ---
+const LIVE_MIN_VER = 11;
+const short = (v) => (v >= 1e6 ? (v / 1e6).toFixed(v >= 1e7 ? 0 : 1) + 'M' : v >= 1e4 ? Math.round(v / 1e3) + 'K' : fmt(v));
+function liveCell(row, d) {
+  const box = row.querySelector('.live');
+  const e = d && d.econ, mins = e && e.since ? Math.max(1, (d.now - e.since) / 60000) : 0;
+  const parts = [[d ? short(d.dps10) : '–', 'DPS'], [mins ? short((e.baseExp / mins) * 60) : '–', 'EXP/ชม.'], [mins ? short(e.silver / mins) : '–', 'S/นาที']];
+  box.textContent = '';
+  for (const [v, label] of parts) {
+    const span = document.createElement('span');
+    span.append(Object.assign(document.createElement('b'), { textContent: v }), ' ' + label);
+    box.appendChild(span);
+  }
+}
+async function liveTick() {
+  if (!isDmgOpen()) {
+    for (const row of rowList.children) {
+      const n = row.dataset.n;
+      if (!openNow.has(n)) continue;
+      if (verOf[n] < LIVE_MIN_VER) { row.querySelector('.live').textContent = ''; continue; }
+      const d = await get('/damage/' + n + '?summary=1').catch(() => null);
+      if (openNow.has(n)) liveCell(row, d && d.ok ? d : null);
+    }
+  }
+  setTimeout(liveTick, 5000);
+}
 
 // --- ปุ่มด้านล่างและการตั้งค่า ---
 startPip.checked = lsGet('lumivaraStartPip') === '1';
@@ -626,5 +686,6 @@ get('/config')
     document.body.classList.remove('loading'); // แสดงหน้าเมื่อแถวครบแล้ว — ไม่เห็นหน้าว่างแล้วแถวเด้งเข้ามา
     refreshStatus();
     setInterval(refreshStatus, 2000);
+    setTimeout(liveTick, 1500);
   })
   .catch((err) => { document.body.classList.remove('loading'); fail(err); });

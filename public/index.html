@@ -8,22 +8,27 @@
 <meta name="color-scheme" content="dark">
 <!-- พื้นมืดตั้งแต่เฟรมแรก กันจอขาวแวบก่อน style.css โหลด -->
 <style>html, body { background: #121418; }</style>
+<link rel="icon" type="image/png" href="/favicon.png">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body class="loading">
   <header class="topbar">
     <div class="brand">
-      <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="M12 22V12M3 7l9 5 9-5"/></svg>
-      <div><h1>Lumivara <span>Multi-Launcher</span></h1>
+      <img class="logo" src="/logo.png" alt="Lumivara Online" width="72" height="52">
+      <div><h1>Multi-Launcher</h1>
       <div id="appVersion" class="app-version" title="เวอร์ชันของ launcher — ใช้เทียบเวลามีปัญหา (build = git commit, +modified = มีไฟล์ที่ยังไม่ commit · client = เวอร์ชันโค้ดหน้าต่างเกมที่ต้องการ)"></div></div>
     </div>
+    <nav class="view-tabs" role="tablist" aria-label="มุมมอง">
+      <button id="tabScreens" role="tab" aria-selected="true" aria-controls="viewScreens"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/></svg>จอ</button>
+      <button id="tabStats" role="tab" aria-selected="false" aria-controls="dmgPanel"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M8 17v-5"/><path d="M13 17V8"/><path d="M18 17v-9"/></svg>สถิติ</button>
+    </nav>
     <nav class="links">
       <a href="https://www.lumivaraonline.com/wiki/" target="_blank" rel="noopener noreferrer" title="เปิด Wiki ทางการของ Lumivara Online ในแท็บใหม่"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>Wiki</a>
-      <button id="dmgToggle" class="side-tab" title="เปิด/ปิดแถบดาเมจ" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M8 17v-5"/><path d="M13 17V8"/><path d="M18 17v-9"/></svg>ดาเมจ</button>
     </nav>
   </header>
 
   <main class="wrap">
+  <div id="viewScreens" class="view" role="tabpanel" aria-labelledby="tabScreens">
   <section class="kpis" aria-label="สรุปสถานะ">
     <div class="kpi"><small>จอที่เปิด</small><b id="kpiOpen">0</b><span id="kpiOpenOf" class="kpi-sub">จาก 0 จอ</span></div>
     <div class="kpi good"><small>บอททำงาน</small><b id="kpiBot">0</b><span class="kpi-sub">Auto Play</span></div>
@@ -78,38 +83,53 @@
     </div>
   </details>
 
-  </main>
+  </div>
 
-  <!-- แถบข้าง 📊 ดาเมจ: ทุกดาเมจที่ตัวละครของจอที่เลือกตีเข้าเป้า + สรุปแยกสกิล (app.js อ่านจาก GET /damage/<n>) -->
-  <aside id="dmgPanel" class="sidebar dmg" hidden aria-label="ดาเมจ">
-    <div class="side-head">
-      <h2><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M8 17v-5"/><path d="M13 17V8"/><path d="M18 17v-9"/></svg>ดาเมจ</h2>
-      <button id="dmgClose" class="side-close" title="ปิดแถบ" aria-label="ปิดแถบดาเมจ"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
-    </div>
-    <div class="dmg-pick">
-      <select id="dmgScreen" title="จอที่ดูดาเมจ (● = เปิดอยู่)"></select>
+  <!-- หน้าสถิติ (แท็บ "สถิติ"): ดาเมจ / รายได้ / ฆ่ามอน / ของที่เก็บได้ ของจอที่เลือก — app.js อ่านจาก GET /damage/<n> -->
+  <section id="dmgPanel" class="view stats-view dmg" role="tabpanel" aria-labelledby="tabStats" hidden>
+    <div class="stats-head">
+      <select id="dmgScreen" title="จอที่ดูสถิติ (● = เปิดอยู่)"></select>
       <button id="dmgReset" title="ล้างตัวเลขของจอนี้แล้วเริ่มนับใหม่ (ไม่กระทบเกม)">เริ่มนับใหม่</button>
       <button id="dmgDebug" title="บันทึกเหตุการณ์ดาเมจ/การ์ดล่าสุดของจอนี้เป็นไฟล์ใน dmg-debug (ไว้ส่งให้ตรวจเมื่อดาเมจบางแบบไม่ถูกนับ)" aria-label="บันทึกข้อมูลดีบัก"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="6" width="8" height="14" rx="4"/><path d="M12 20v-9M8 10H4M8 14H3M8 18H4M16 10h4M16 14h5M16 18h4M9 6l-2-3M15 6l2-3"/></svg></button>
+      <span id="dmgMsg" class="side-note"></span>
     </div>
-    <div id="dmgMsg" class="side-note"></div>
-    <div class="dmg-hero">
+    <div class="stat-kpis">
       <div><small>ดาเมจรวม</small><b id="dmgTotal">0</b></div>
       <div><small>DPS 10 วิล่าสุด</small><b id="dmgDps10" class="live">0</b></div>
+      <div title="EXP จากมอนที่เราฆ่า เฉลี่ยตั้งแต่ได้ EXP/ของครั้งแรก"><small>Base EXP/ชม.</small><b id="ecoBase">–</b></div>
+      <div><small>Job EXP/ชม.</small><b id="ecoJob">–</b></div>
+      <div title="ของ misc (วัตถุดิบ) ที่เก็บได้ × ราคาขายร้านค้า"><small>Silver/นาที</small><b id="ecoSilver" class="gold">–</b></div>
+      <div><small>ฆ่า/ชม.</small><b id="ecoKills">–</b></div>
     </div>
-    <div class="dmg-tiles">
-      <div><small>ครั้ง</small><b id="dmgHits">0</b></div>
-      <div><small>คริ</small><b id="dmgCrit">–</b></div>
-      <div><small>DPS เฉลี่ย</small><b id="dmgDps">–</b></div>
-      <div><small>แรงสุด</small><b id="dmgBest">–</b></div>
+    <div class="stat-cols">
+      <div class="stat-col">
+        <h3>แยกตามสกิล</h3>
+        <div class="dmg-tiles">
+          <div><small>ครั้ง</small><b id="dmgHits">0</b></div>
+          <div><small>คริ</small><b id="dmgCrit">–</b></div>
+          <div><small>DPS เฉลี่ย</small><b id="dmgDps">–</b></div>
+          <div><small>แรงสุด</small><b id="dmgBest">–</b></div>
+        </div>
+        <div id="dmgSkills"></div>
+      </div>
+      <div class="stat-col">
+        <h3 title="ต้องตีกี่ครั้งต่อมอน 1 ตัว (เฉลี่ย, นับรวมครั้งที่พลาด) — นับเฉพาะตัวที่เราเป็นคนฆ่า">ฆ่ามอน (เฉลี่ยต่อตัว)</h3>
+        <div id="dmgKills"></div>
+      </div>
+      <div class="stat-col">
+        <h3 title="ของ misc (วัตถุดิบ) ที่ตัวเรา/สัตว์เลี้ยงเก็บได้ × ราคาขายร้านค้าปกติ">ของที่เก็บได้</h3>
+        <div id="ecoInfo" class="side-note"></div>
+        <div id="ecoItems" class="eco-items"></div>
+      </div>
     </div>
-    <h3>แยกตามสกิล</h3>
-    <div id="dmgSkills"></div>
-    <h3 title="ต้องตีกี่ครั้งต่อมอน 1 ตัว (เฉลี่ย, นับรวมครั้งที่พลาด) — นับเฉพาะตัวที่เราเป็นคนฆ่า">ฆ่ามอน (เฉลี่ยต่อตัว)</h3>
-    <div id="dmgKills"></div>
-    <h3 class="log-head">ทุกดาเมจ <label><input type="checkbox" id="dmgOnlyCrit"> เฉพาะคริ</label></h3>
-    <div id="dmgLog" class="dmg-log"></div>
-    <p class="side-note">นับเฉพาะดาเมจที่ตัวเราตีเข้าเป้า · อ่านจากเกมอย่างเดียว · เกมโหลดใหม่ = เริ่มนับใหม่ · สกิล = สกิลล่าสุดที่ใช้ภายใน 1.5 วิ</p>
-  </aside>
+    <details class="panel log-panel">
+      <summary>ทุกดาเมจ (ทีละครั้ง)</summary>
+      <label class="crit-filter"><input type="checkbox" id="dmgOnlyCrit"> เฉพาะคริ</label>
+      <div id="dmgLog" class="dmg-log"></div>
+    </details>
+    <p class="side-note">นับเฉพาะดาเมจที่ตัวเราตีเข้าเป้า · อ่านจากเกมอย่างเดียว · เกมโหลดใหม่ = เริ่มนับใหม่ · สกิล = สกิลล่าสุดที่ใช้ภายใน 1.5 วิ · Silver ไม่รวมโบนัสสกิลพ่อค้า</p>
+  </section>
+  </main>
 
   <!-- แถวของหนึ่งจอ — app.js คัดลอกตามจำนวนจอ -->
   <template id="rowTpl">
@@ -119,6 +139,7 @@
       <input type="text" class="title-input" maxlength="60" title="ชื่อหน้าต่าง — แก้ได้ทุกเมื่อ แม้จอเปิดอยู่ (โฟลเดอร์ข้อมูลไม่เปลี่ยน)">
       <span class="ver" title="เวอร์ชันโค้ดหน้าต่างเกมของจอนี้"></span>
       <span class="folder"></span>
+      <span class="live" title="ตัวเลขสดของจอนี้ (อัปเดตทุก 5 วินาที) — กดปุ่มกราฟเพื่อดูละเอียด"></span>
       <button class="toggle-btn" data-state="closed">เปิด</button>
       <span class="ctrls">
         <button data-act="focus" title="เรียกหน้าต่างขึ้นมาด้านหน้า">เรียก</button>
@@ -127,7 +148,7 @@
         <button data-act="toggleHide" title="ซ่อนและปิดเสียง / เรียกกลับ (F8)">ซ่อน</button>
         <button data-act="mute" title="ปิด/เปิดเสียงจอนี้">เสียง</button>
         <button data-act="refresh" title="รีเฟรชหน้าเกม ไม่ล้างข้อมูลเข้าสู่ระบบ (F5)">รีเฟรช</button>
-        <button class="dmg-btn" title="ดูดาเมจของจอนี้ในแถบข้างขวา" aria-label="ดูดาเมจ"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M8 17v-5"/><path d="M13 17V8"/><path d="M18 17v-9"/></svg></button>
+        <button class="dmg-btn" title="ดูสถิติของจอนี้ (แท็บสถิติ)" aria-label="ดูสถิติ"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M8 17v-5"/><path d="M13 17V8"/><path d="M18 17v-9"/></svg></button>
       </span>
       <span class="extra">
         <label title="เปิดจอนี้ให้เองเมื่อเปิด launcher"><input type="checkbox" class="auto-cb"> อัตโนมัติ</label>

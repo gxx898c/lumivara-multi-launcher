@@ -46,23 +46,18 @@ body {
   border-bottom: 1px solid var(--line);
 }
 .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.logo {
-  width: 36px; height: 36px; padding: 7px; flex: none; border-radius: 10px;
-  fill: none; stroke: #fff; stroke-width: 1.8; stroke-linejoin: round;
-  background: #2563eb;
-}
+.logo { width: 72px; height: 52px; flex: none; object-fit: contain; }
 h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: 0.01em; white-space: nowrap; }
 h1 span { color: var(--muted); font-weight: 500; }
 .app-version { font: 13px var(--mono); color: var(--dim); cursor: help; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .links { margin-left: auto; display: flex; gap: 8px; }
-.links a, .side-tab {
+.links a {
   display: inline-flex; align-items: center; gap: 6px;
   padding: 7px 12px; border-radius: var(--radius-sm);
   font-size: 15px; color: var(--text); text-decoration: none;
   background: var(--panel-2); border: 1px solid var(--line);
 }
 .links a:hover { border-color: var(--line-2); background: #243052; }
-.side-tab[aria-pressed="true"] { background: rgba(96, 165, 250, 0.16); border-color: rgba(96, 165, 250, 0.6); color: #dbeafe; }
 
 /* ---------- เนื้อหาหลัก ---------- */
 .wrap { max-width: 1240px; margin: 0 auto; padding: 20px 24px 40px; display: flex; flex-direction: column; gap: 14px; }
@@ -207,37 +202,44 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; c
 .help p { margin: 6px 0; }
 kbd { font: 13px Consolas, monospace; color: #fde68a; background: var(--inset); padding: 2px 6px; border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 5px; }
 
-/* ---------- แถบข้างดาเมจ (ขวา) — เปิดแล้วดันเนื้อหาหลักไปทางซ้าย ---------- */
-body.side-open { padding-right: 420px; }
-.sidebar {
-  position: fixed; top: 0; right: 0; bottom: 0; z-index: 10;
-  width: 420px; padding: 16px;
-  display: flex; flex-direction: column; gap: 10px;
-  background: var(--bg-2);
-  border-left: 1px solid var(--line);
-}
-.sidebar[hidden] { display: none; }
-.side-head { display: flex; align-items: center; justify-content: space-between; }
-.sidebar h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 19px; }
-.sidebar h2 .i { color: var(--accent-2); width: 18px; height: 18px; }
-.sidebar h3 { margin: 8px 0 0; font-size: 15px; font-weight: 700; color: var(--muted); }
-.side-close { min-height: 32px; width: 32px; padding: 0; background: transparent; border-color: transparent; }
+/* ---------- หน้าสถิติ (แท็บ "สถิติ") — เต็มความกว้าง: หัว · การ์ด 6 ใบ · 3 คอลัมน์ · log พับไว้ ---------- */
+.stats-view { display: flex; flex-direction: column; gap: 14px; }
+.stats-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.stats-head select { min-width: 260px; font-size: 16px; }
 .side-note { margin: 0; font-size: 13px; color: var(--dim); }
 #dmgMsg:empty { display: none; }
-#dmgMsg { color: var(--warn); }
-.dmg-pick { display: flex; gap: 6px; }
-.dmg-pick select { flex: 1; min-width: 0; }
-.dmg-hero { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.dmg-hero > div, .dmg-tiles > div { padding: 10px 12px; border-radius: 10px; background: var(--inset); border: 1px solid var(--line); }
+#dmgMsg { color: var(--warn); font-size: 14px; }
+.stat-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.stat-kpis > div { padding: 12px 14px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--line); }
+.stat-kpis b { display: block; font-size: 26px; line-height: 1.25; }
+.stat-kpis b.live { color: var(--accent-2); }
+.stat-kpis b.gold { color: #fbbf24; }
+.stat-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.stat-col { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--line); min-width: 0; }
+.stats-view h3 { margin: 0; font-size: 15px; font-weight: 700; color: var(--muted); }
+.dmg-tiles > div { padding: 7px 9px; border-radius: 10px; background: var(--inset); border: 1px solid var(--line); }
+.log-panel .crit-filter { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 8px; font-size: 14px; color: var(--muted); cursor: pointer; }
+.log-panel[open] { padding-bottom: 14px; }
+
+/* แท็บ "จอ" / "สถิติ" ในแถบบน */
+.view-tabs { display: flex; gap: 4px; padding: 3px; margin-left: 8px; background: var(--inset); border: 1px solid var(--line); border-radius: 10px; }
+.view-tabs button { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 5px 14px; font-size: 15px; color: var(--muted); background: transparent; border: 1px solid transparent; border-radius: 8px; }
+.view-tabs button:hover { color: var(--text); }
+.view-tabs button[aria-selected="true"] { color: #dbeafe; background: rgba(96, 165, 250, 0.16); border-color: rgba(96, 165, 250, 0.5); }
+.view { display: flex; flex-direction: column; gap: 14px; }
+
+/* ตัวเลขสดในแถวจอ: DPS · EXP/ชม. · Silver/นาที */
+.live { display: flex; gap: 10px; width: 300px; font-size: 13px; color: var(--dim); white-space: nowrap; }
+.live b { font-size: 15px; font-weight: 600; color: var(--text); }
+.live span:nth-child(1) b { color: var(--accent-2); }
+.live span:nth-child(3) b { color: #fbbf24; }
+
 .dmg small { display: block; font-size: 13px; color: var(--muted); }
 .dmg b { font-family: var(--mono); font-variant-numeric: tabular-nums; }
-.dmg-hero b { font-size: 28px; line-height: 1.2; }
-.dmg-hero b.live { color: var(--accent-2); }
 .dmg-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.dmg-tiles > div { padding: 7px 9px; }
 .dmg-tiles b { font-size: 17px; }
 /* แยกตามสกิล / ฆ่ามอน */
-#dmgSkills, #dmgKills { display: flex; flex-direction: column; gap: 6px; max-height: 24vh; overflow-y: auto; }
+#dmgSkills, #dmgKills { display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow-y: auto; }
 .skill { padding: 8px 10px; border-radius: 10px; background: var(--inset); border: 1px solid var(--line); }
 .skill-top { display: flex; align-items: baseline; gap: 8px; }
 .skill-name { flex: 1; font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -248,9 +250,7 @@ body.side-open { padding-right: 420px; }
 .skill-info { display: block; font-size: 13px; color: var(--dim); }
 .kill-skills { display: block; margin: 4px 0 2px; font: 14px var(--font); color: #cbd5e1; }
 /* ทุกดาเมจ: เวลา · สกิล · ดาเมจ · เป้า (ล่าสุดอยู่บน) */
-.log-head { display: flex; align-items: center; justify-content: space-between; }
-.log-head label { display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 400; color: var(--muted); cursor: pointer; }
-.dmg-log { flex: 1; min-height: 120px; overflow-y: auto; padding: 4px 0; border-radius: 10px; background: var(--inset); border: 1px solid var(--line); font-size: 14px; }
+.dmg-log { height: 50vh; overflow-y: auto; padding: 4px 0; border-radius: 10px; background: var(--inset); border: 1px solid var(--line); font-size: 14px; }
 .dmg-log .hit { display: grid; grid-template-columns: 66px 1fr 84px 1fr; gap: 6px; padding: 3px 10px; }
 .dmg-log .hit:nth-child(odd) { background: rgba(148, 163, 184, 0.04); }
 .dmg-log .t { font-family: var(--mono); color: var(--dim); }
@@ -262,9 +262,9 @@ body.side-open { padding-right: 420px; }
 
 /* ---------- ขนาดหน้าต่าง ---------- */
 @media (max-width: 1100px) {
-  body.side-open { padding-right: 0; }
-  .sidebar { width: min(420px, 100vw); }
   .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .stat-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .stat-cols { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
   .topbar { padding: 10px 14px; gap: 10px; }
@@ -283,3 +283,9 @@ body.loading { opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
   body, .row-enter, button, .row, .row::before { transition: none; animation: none; }
 }
+
+/* รายได้: รายการของ misc ที่เก็บได้ */
+.eco-items { display: grid; gap: 2px; max-height: 60vh; overflow-y: auto; }
+.eco-items > div { display: grid; grid-template-columns: 1fr auto 90px; gap: 10px; padding: 4px 8px; border-radius: 6px; background: var(--inset); font-size: 14px; }
+.eco-items .q { color: var(--dim); }
+.eco-items .s { text-align: right; color: #fbbf24; }

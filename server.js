@@ -18,8 +18,8 @@ const MAX_INSTANCES = 50; // พอร์ตควบคุมใช้ 4401-445
 // 1 = ไม่มี ver (ก่อน capture/click), 2 = มี capture/click (OCR), 3 = OCR อ่านหน้าต่างเล็กได้ (ขยาย 3 เท่า + ปรับเกณฑ์ตัวขาว)
 // 4 = มี GET /element (หาปุ่ม HTML จาก id — AFK ใช้แทน OCR), 5 = ชื่อหน้าต่างแสดงเวอร์ชัน launcher/client
 // 6 = /state มี loads/bot/saver (AFK อัตโนมัติหลังโหลดใหม่ + สถานะบอท), 7 = แก้การตรวจว่าแสดงอยู่ (องค์ประกอบ fixed)
-// 8 = ตัวนับดาเมจ (GET /damage, action dmgReset), 9 = ที่มาดาเมจ (summon/dot) + GET /damage-debug, 10 = สถิติฆ่ามอน (kills)
-const CLIENT_VERSION = 10;
+// 8 = ตัวนับดาเมจ (GET /damage, action dmgReset), 9 = ที่มาดาเมจ (summon/dot) + GET /damage-debug, 10 = สถิติฆ่ามอน (kills), 11 = EXP/silver ต่อเวลา (econ)
+const CLIENT_VERSION = 11;
 const OUTDATED = 'จอนี้ยังใช้โค้ดหน้าต่างเกมรุ่นเก่า — ปิดจอแล้วเปิดใหม่ 1 ครั้ง';
 const FPS_CHOICES = [0, 20, 10, 5]; // เฟรมเรตเกมตอนซ่อน — 0 = ไม่จำกัด (ค่าเดิม)
 const ACTIONS = ['pip', 'fullscreen', 'refresh', 'mute', 'focus', 'hide', 'show', 'toggleHide', 'quit', 'dmgReset'];
@@ -525,6 +525,8 @@ const STATIC_FILES = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
+  '/favicon.png': ['favicon.png', 'image/png'],
+  '/logo.png': ['logo.png', 'image/png'],
 };
 
 const server = http.createServer(async (req, res) => {
@@ -558,15 +560,15 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, status);
     }
     if (req.method === 'GET' && req.url === '/displays') return sendJson(res, 200, await getDisplays());
-    // ดาเมจของจอ n (ตัวนับใน client/damage-meter.js) — since = เลขลำดับล่าสุดที่หน้าเว็บมีแล้ว
-    const dmg = req.method === 'GET' && req.url.match(/^\/damage\/(\d+)(?:\?since=(\d+))?$/);
+    // ดาเมจของจอ n (ตัวนับใน client/damage-meter.js) — since = เลขลำดับล่าสุดที่หน้าเว็บมีแล้ว · summary=1 = ยอดสรุปสำหรับแถวจอ
+    const dmg = req.method === 'GET' && req.url.match(/^\/damage\/(\d+)(?:\?(?:since=(\d+)|(summary)=1))?$/);
     if (dmg) {
       const n = Number(dmg[1]);
       if (!isActive(n)) return sendJson(res, 400, { ok: false, error: 'invalid instance number' });
       const st = await callInstance(n, 'GET', '/state');
       if (!st) return sendJson(res, 200, { ok: false, error: 'จอนี้ไม่ได้เปิดอยู่' });
       if ((st.ver || 1) < 8) return sendJson(res, 200, { ok: false, error: OUTDATED });
-      return sendJson(res, 200, (await callInstance(n, 'GET', '/damage?since=' + (dmg[2] || 0))) || { ok: false, error: 'อ่านดาเมจไม่ได้' });
+      return sendJson(res, 200, (await callInstance(n, 'GET', dmg[3] ? '/damage?summary=1' : '/damage?since=' + (dmg[2] || 0))) || { ok: false, error: 'อ่านดาเมจไม่ได้' });
     }
     if (req.method === 'GET' && req.url === '/config') return sendJson(res, 200, configView());
     if (req.method !== 'POST') return sendJson(res, 404, { ok: false, error: 'not found' });

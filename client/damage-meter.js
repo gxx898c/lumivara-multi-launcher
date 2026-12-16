@@ -20,6 +20,38 @@
   // มอนที่คนอื่นฆ่า/ตีค้างไว้ = ทิ้ง · d.kills[name] = { kills, dmg, ms, hits: {skill: รวมครั้ง} } (หารด้วย kills = เฉลี่ยต่อตัว)
   let pending = {};
   d.kills = {};
+  // รายได้: EXP จาก defeat ที่เราฆ่า + ของที่ตัวเรา/สัตว์เลี้ยงเก็บ (pickup player 0, ไม่รวมอุปกรณ์) นับจำนวนต่อไอเท็ม
+  // ราคา silver คิดตอนอ่าน (d.econView) จากตารางไอเท็มของเกมเอง: เฉพาะ kind "material" (ของ misc/วัตถุดิบ) × ราคาขายร้านค้า
+  // since = เวลาเหตุการณ์รายได้แรก (ไม่นับช่วงก่อนเริ่มฟาร์ม)
+  const newEcon = () => ({ since: 0, kills: 0, baseExp: 0, jobExp: 0, loot: {} });
+  d.econ = newEcon();
+  let items = null, itemsTry = 0;
+  // ตารางไอเท็มอยู่ในโมดูล /assets/skins-*.js ที่เกมโหลดแล้ว — import URL เดิมได้ instance เดิม (ไม่รันซ้ำ, อ่านอย่างเดียว)
+  // ชื่อ export ถูกย่อและเปลี่ยนทุก deploy จึงหาเอาจาก object ที่มี potion.kind === "usable"
+  function loadItems() {
+    if (items || Date.now() - itemsTry < 30000) return;
+    itemsTry = Date.now();
+    const el = document.querySelector('link[href*="/assets/skins-"],script[src*="/assets/skins-"]');
+    if (!el) return;
+    import(el.href || el.src).then((m) => {
+      for (const v of Object.values(m)) if (v && typeof v === 'object' && v.potion && v.potion.kind === 'usable') { items = v; return; }
+    }).catch(() => {});
+  }
+  function econMark() { if (!d.econ.since) d.econ.since = Date.now(); }
+  d.econView = () => {
+    loadItems();
+    const e = d.econ, list = [];
+    let silver = 0;
+    for (const id in e.loot) {
+      const it = items && items[id];
+      if (items && (!it || it.kind !== 'material')) continue; // รู้ตารางแล้ว: เก็บเฉพาะ misc
+      const price = it ? Number(it.sell ?? it.price) || 0 : null;
+      const v = price === null ? 0 : price * e.loot[id];
+      silver += v;
+      list.push({ id, name: it ? it.name : id, n: e.loot[id], price, silver: v });
+    }
+    return { since: e.since, kills: e.kills, baseExp: e.baseExp, jobExp: e.jobExp, silver, priced: !!items, items: list };
+  };
   function skillOf(e, now) {
     let skill = e.skill || (e.summon !== undefined ? 'summon' : e.dot ? 'dot' : now - lastSkillAt < SKILL_WINDOW_MS ? lastSkill : 'attack');
     if (e.skill && e.dot) skill += ' (dot)';
@@ -44,7 +76,7 @@
   }
 
   d.reset = () => {
-    d.log = []; d.skills = {}; d.kills = {}; pending = {}; d.first = d.last = 0; d.resets++;
+    d.log = []; d.skills = {}; d.kills = {}; d.econ = newEcon(); pending = {}; d.first = d.last = 0; d.resets++;
   };
 
   function record(e) {
@@ -78,8 +110,12 @@
       if ((e.type === 'skill' || e.type === 'casting') && e.skill) { lastSkill = e.skill; lastSkillAt = Date.now(); }
       else if (e.type === 'defeat' && e.name) {
         onDefeat(e);
+        econMark(); d.econ.kills++; d.econ.baseExp += Number(e.baseExp) || 0; d.econ.jobExp += Number(e.jobExp) || 0;
         if (Object.keys(d.names).length > 2000) d.names = {}; // เลขมอนวนใช้ใหม่ได้ ไม่ต้องเก็บนาน
         d.names[e.mob] = e.name;
+      }
+      else if (e.type === 'pickup' && e.item && !e.equipment) {
+        econMark(); d.econ.loot[e.item] = (d.econ.loot[e.item] || 0) + (Number(e.count) || 1);
       }
       else if (e.type === 'hit' && !e.incoming) {
         trackHit(e);
