@@ -25,7 +25,8 @@ function setFolder(row, dir) {
 
 const MENU_W = 240; // ต้องตรงกับ .menu width ใน style.css
 // เมนูวางตำแหน่งตายตัวบนจอ — เลื่อนหน้าแล้วปิดเมนูไป ไม่ให้ลอยค้างห่างจากแถว
-addEventListener('scroll', () => document.querySelectorAll('.menu:popover-open').forEach((m) => m.hidePopover()), true);
+// (การเลื่อนข้างในเมนูเองไม่ปิด)
+addEventListener('scroll', (e) => { if (!e.target.closest?.('.menu')) document.querySelectorAll('.menu:popover-open').forEach((m) => m.hidePopover()); }, true);
 
 // --- สร้างหน้าจากการตั้งค่า ---
 function addRow(n, cfg) {
@@ -37,11 +38,12 @@ function addRow(n, cfg) {
   inp.value = cfg.titles[n] || 'Lumivara #' + n;
   row.querySelector('.auto-cb').checked = cfg.autoStart.includes(n);
   row.querySelector('.wb-cb').checked = cfg.worldBoss.includes(n);
-  // launcher รุ่นก่อน (ยังไม่รีสตาร์ต) ไม่ส่ง farm/farmMaps มา — หน้าต้องยังโหลดได้
+  // launcher รุ่นก่อน (ยังไม่รีสตาร์ต) ไม่ส่ง farm มา — หน้าต้องยังโหลดได้
+  // รายการแผนที่โหลดตอนเปิดเมนู (fillMaps) — ก่อนนั้นใส่แค่แผนที่ที่ตั้งไว้ (ชื่อเป็น id) ให้ค่าไม่หาย
   const farm = (cfg.farm || {})[n], fm = row.querySelector('.farm-map');
-  for (const [id, name, lv] of cfg.farmMaps || []) fm.add(new Option(name + ' (Lv.' + lv + ')', id));
   if (farm) {
-    fm.value = farm.area; row.querySelector('.farm-x').value = farm.x; row.querySelector('.farm-y').value = farm.y;
+    fm.add(new Option(farm.area, farm.area));
+    fm.value = farm.area; row.querySelector('.farm-x').value = farm.x ?? ''; row.querySelector('.farm-y').value = farm.y ?? '';
     row.querySelector('.farm-auto').checked = farm.auto;
   }
   // เมนู ⋮ = popover (ลอยอยู่ชั้นบนสุด ไม่โดนตัดขอบ คลิกข้างนอก/Esc ปิดเอง) วางใต้ปุ่ม ชิดขวา
@@ -50,14 +52,19 @@ function addRow(n, cfg) {
   menu.addEventListener('beforetoggle', (e) => {
     more.classList.toggle('on', e.newState === 'open');
     if (e.newState !== 'open') return;
+    fillMaps(fm);
     const b = more.getBoundingClientRect();
     menu.style.left = Math.max(8, b.right - MENU_W) + 'px';
     menu.style.top = b.bottom + 4 + 'px';
   });
-  menu.addEventListener('toggle', (e) => { // ใกล้ขอบล่าง → เปิดขึ้นข้างบนแทน (ต้องรู้ความสูงจริงก่อน)
+  menu.addEventListener('toggle', (e) => { // ต้องรู้ความสูงจริงก่อน: ใต้ปุ่มพอ → ใต้ปุ่ม, ไม่พอ → ด้านที่มีที่มากกว่า; สูงเกิน → max-height + เลื่อนในเมนู
     if (e.newState !== 'open') return;
-    const b = more.getBoundingClientRect();
-    if (b.bottom + 4 + menu.offsetHeight + 8 > innerHeight) menu.style.top = b.top - menu.offsetHeight - 4 + 'px';
+    const b = more.getBoundingClientRect(), M = 8;
+    menu.style.maxHeight = '';
+    const h = menu.offsetHeight, below = innerHeight - b.bottom - 4 - M, above = b.top - 4 - M;
+    const down = h <= below || below >= above, room = Math.max(120, down ? below : above), hh = Math.min(h, room);
+    menu.style.maxHeight = room + 'px';
+    menu.style.top = Math.min(Math.max(M, down ? b.bottom + 4 : b.top - 4 - hh), innerHeight - M - hh) + 'px';
   });
   rowList.appendChild(row);
   // ย้ายชื่อเดิมที่เคยเก็บในเบราว์เซอร์ (รุ่นก่อน) ไป config.json ครั้งเดียว
@@ -180,7 +187,8 @@ function setRowState(n, st) {
   row.classList.toggle('bot-alert', botAlerts.has(n)); // แดง = บอทเพิ่งหยุด
   const botHtml = bot === 'running' ? '<span class="bot on" title="Auto Play ทำงานอยู่">▶</span> '
     : bot === 'stopped' ? '<span class="bot ' + (botAlerts.has(n) ? 'alert' : 'off') + '" title="Auto Play หยุดอยู่' + (botAlerts.has(n) ? ' — เพิ่งหยุดจากที่เคยทำงาน' : '') + '">■</span> ' : '';
-  const afk = st.autoAfkLast, wb = st.worldBossLast, farm = st.farmLast;
+  const afk = st.autoAfkLast, wb = st.worldBossLast, farm = st.farmLast, dg = st.dungeonLast;
+  if (dgDialog.open && dgDialog.dataset.n === String(n)) showDgStatus(dg);
   nums.innerHTML = botHtml + (st.saver ? '<span title="อยู่หน้าประหยัดพลังงาน (Battery saver)">🌙</span> ' : '')
     + st.mem + ' MB · CPU ' + st.cpu + '%'
     + (st.recovering ? ' · <span class="warn">กำลังกู้คืน…</span>' : st.recoveries ? ' · <span class="warn">กู้คืน ' + st.recoveries + '</span>' : '')
@@ -191,11 +199,14 @@ function setRowState(n, st) {
       + (st.worldBossQuota.used >= st.worldBossQuota.limit ? ' · ครบแล้ว ไม่เข้าอีกจนขึ้นวันใหม่' : '') + '">WB ' + st.worldBossQuota.used + '/' + st.worldBossQuota.limit + '</span>' : '')
     + (wb && !wb.ok ? ' · <span class="warn" title="เข้า World Boss ไม่สำเร็จ: ' + wb.msg.replace(/["<>]/g, '') + '">WB✗</span>' : '')
     + (farm && farm.running ? ' · <span title="กำลังไปจุดฟาร์ม">🌾 กำลังไปจุด…</span>'
-      : farm && !farm.ok ? ' · <span class="warn" title="ไปจุดฟาร์มไม่สำเร็จ: ' + farm.msg.replace(/["<>]/g, '') + '">ฟาร์ม✗</span>' : '');
+      : farm && !farm.ok ? ' · <span class="warn" title="ไปจุดฟาร์มไม่สำเร็จ: ' + farm.msg.replace(/["<>]/g, '') + '">ฟาร์ม✗</span>' : '')
+    + (dg && dg.run ? ' · <span title="' + dg.msg.replace(/["<>]/g, '') + '">🏰 ดัน ' + dg.run.done + '/' + dg.run.total + '</span>'
+      : dg && !dg.ok ? ' · <span class="warn" title="ลงดันไม่สำเร็จ: ' + dg.msg.replace(/["<>]/g, '') + '">ดัน✗</span>' : '');
   stats.title = (bot ? 'Auto Play: ' + (bot === 'running' ? 'ทำงาน' : 'หยุด') + ' · ' : '') + (st.saver ? 'หน้าประหยัดพลังงาน · ' : '') + stats.textContent.replace(/^[▶■🌙\s]+/u, '')
     + (afk ? '\nAFK อัตโนมัติล่าสุด ' + new Date(afk.at).toLocaleTimeString('th-TH') + ': ' + afk.msg : '')
     + (wb ? '\nWorld Boss ล่าสุด ' + new Date(wb.at).toLocaleTimeString('th-TH') + ': ' + wb.msg : '')
-    + (farm ? '\nจุดฟาร์มล่าสุด ' + new Date(farm.at).toLocaleTimeString('th-TH') + ': ' + farm.msg : '');
+    + (farm ? '\nจุดฟาร์มล่าสุด ' + new Date(farm.at).toLocaleTimeString('th-TH') + ': ' + farm.msg : '')
+    + (dg ? '\nดันเจี้ยนล่าสุด ' + new Date(dg.at).toLocaleTimeString('th-TH') + ': ' + dg.msg : '');
 }
 
 let lastOpenKey = '';
@@ -354,6 +365,8 @@ rowList.addEventListener('click', (e) => {
     removeScreen(n, btn);
   } else if (btn.classList.contains('update-btn')) {
     restartScreen(n);
+  } else if (btn.classList.contains('dg-open')) {
+    openDungeon(n);
   } else if (btn.classList.contains('farm-go')) {
     post('/farmgo/' + n).then((data) => log(data.ok ? 'จอที่ ' + n + ' กำลังไปจุดฟาร์ม…' : 'ไปจุดฟาร์มไม่ได้: ' + data.error)).catch(fail).finally(refreshStatus);
   } else if (btn.classList.contains('dmg-btn')) {
@@ -385,17 +398,92 @@ rowList.addEventListener('change', (e) => {
   }
 });
 
+// รายการแผนที่ทั้งหมดจากเกม (GET /maps — launcher ขอจากจอที่เปิดอยู่) · ยังไม่มีจอเปิด/launcher รุ่นเก่า → ลองใหม่ตอนเปิดเมนูครั้งหน้า
+let mapList = null;
+function fillMaps(sel) {
+  if (sel.dataset.filled) return;
+  (mapList ? Promise.resolve(mapList) : get('/maps').then((d) => (d.ok ? (mapList = d.maps) : null))).then((maps) => {
+    if (!maps || sel.dataset.filled) return;
+    const cur = sel.value;
+    sel.length = 1;
+    for (const m of maps) sel.add(new Option(m.name + (m.sub ? ' — ' + m.sub : ''), m.id));
+    if (cur && !maps.some((m) => m.id === cur)) sel.add(new Option(cur, cur));
+    sel.value = cur;
+    sel.dataset.filled = '1';
+  }).catch(() => {});
+}
+
 // จุดฟาร์ม: บันทึกเมื่อเลือกแผนที่และกรอก x,y ครบ (แผนที่ "ไม่ตั้ง" = ลบ)
 function saveFarm(row) {
   const n = row.dataset.n, q = (c) => row.querySelector(c);
   const area = q('.farm-map').value, x = q('.farm-x').value, y = q('.farm-y').value;
-  if (area && (x === '' || y === '')) return;
-  post('/farm/' + n, { area, x: Number(x), y: Number(y), auto: q('.farm-auto').checked }).then((data) => {
+  if ((x === '') !== (y === '')) return; // กรอกไม่ครบ — รอ (ว่างทั้งคู่ = เลือกแค่แผนที่ เริ่มฟาร์มตรงที่เข้าแผนที่)
+  post('/farm/' + n, { area, x: x === '' ? null : Number(x), y: y === '' ? null : Number(y), auto: q('.farm-auto').checked }).then((data) => {
     if (!data.ok) return log('ตั้งจุดฟาร์มไม่ได้: ' + data.error);
-    log(data.farm ? 'จุดฟาร์มจอที่ ' + n + ': ' + q('.farm-map').selectedOptions[0].text + ' ' + data.farm.x + ',' + data.farm.y
+    log(data.farm ? 'จุดฟาร์มจอที่ ' + n + ': ' + q('.farm-map').selectedOptions[0].text + (data.farm.x === null ? ' (ไม่เลือกจุด)' : ' ' + data.farm.x + ',' + data.farm.y)
       + (data.farm.auto ? ' · กลับจุดเอง' : '') : 'ยกเลิกจุดฟาร์มจอที่ ' + n);
   }).catch(fail);
 }
+
+// --- ดันเจี้ยน: หน้าต่างตั้งค่าต่อจอ (dialog ใช้ร่วมกัน · รายการดัน/ระดับมาจากเกมผ่าน GET /dungeons) ---
+const dgDialog = $('dgDialog');
+let dgList = null;
+function showDgStatus(dg) {
+  $('dgStatus').textContent = dg ? (dg.ok ? '' : '✗ ') + dg.msg + ' (' + new Date(dg.at).toLocaleTimeString('th-TH') + ')' : '';
+  $('dgStatus').classList.toggle('warn', !!dg && !dg.ok);
+  $('dgStop').disabled = !(dg && dg.run);
+}
+async function openDungeon(n) {
+  const [list, cfg] = await Promise.all([dgList ? dgList : get('/dungeons'), get('/config')]).catch((e) => { fail(e); return []; });
+  if (!list || !list.ok) return log('อ่านรายการดันเจี้ยนไม่ได้: ' + ((list && list.error) || 'launcher รุ่นเก่า — ปิดแล้วเปิด launcher ใหม่'));
+  dgList = list;
+  const set = (cfg.dungeon || {})[n] || {};
+  dgDialog.dataset.n = n;
+  $('dgTitle').textContent = 'ดันเจี้ยน — จอที่ ' + n + ' ' + (cfg.titles[n] || '');
+  const kind = $('dgKind');
+  kind.length = 0;
+  for (const k of list.kinds) kind.add(new Option(k.name, k.id));
+  kind.value = set.kind || list.kinds[0].id;
+  $('dgCount').value = set.count || 1;
+  dgDialog.querySelector(`[name=dgMode][value=${set.mode === 'daily' ? 'daily' : 'count'}]`).checked = true;
+  $('dgTime').value = set.time || '';
+  const box = $('dgTiers');
+  box.textContent = '';
+  for (const k of list.kinds) {
+    const lab = document.createElement('label'), sel = document.createElement('select');
+    sel.dataset.kind = k.id;
+    sel.add(new Option('ระดับที่เกมแนะนำ', ''));
+    for (const g of ['easy', 'hard']) {
+      const og = document.createElement('optgroup');
+      og.label = g === 'easy' ? 'ระดับง่าย' : 'ระดับปกติ';
+      for (const t of list.tiers.filter((x) => x.group === g)) {
+        for (const m of t.maps) og.appendChild(new Option(m.name + (t.lo ? ' (แมพ Lv.' + t.lo + '–' + t.hi + ')' : ''), m.id));
+      }
+      sel.appendChild(og);
+    }
+    sel.value = (set.tiers || {})[k.id] || '';
+    lab.append(k.name, sel);
+    box.appendChild(lab);
+  }
+  showDgStatus(null);
+  dgDialog.showModal();
+  refreshStatus();
+}
+function saveDungeon() {
+  const n = dgDialog.dataset.n, tiers = {};
+  dgDialog.querySelectorAll('#dgTiers select').forEach((s) => { if (s.value) tiers[s.dataset.kind] = s.value; });
+  const body = { mode: dgDialog.querySelector('[name=dgMode]:checked').value, kind: $('dgKind').value,
+    count: Math.min(10, Math.max(1, Number($('dgCount').value) || 1)), tiers, time: $('dgTime').value };
+  return post('/dungeon/' + n, body).then((data) => {
+    log(data.ok ? 'บันทึกดันเจี้ยนจอที่ ' + n + (data.dungeon.time ? ' · เริ่มเองทุกวัน ' + data.dungeon.time : '') : 'บันทึกดันเจี้ยนไม่ได้: ' + data.error);
+    return data.ok;
+  });
+}
+$('dgSave').onclick = () => saveDungeon().catch(fail);
+$('dgGo').onclick = () => saveDungeon().then((ok) => ok && post('/dungeongo/' + dgDialog.dataset.n)
+  .then((data) => log(data.ok ? 'จอที่ ' + dgDialog.dataset.n + ' เริ่มลงดันแล้ว' : 'เริ่มลงดันไม่ได้: ' + data.error))).catch(fail).finally(refreshStatus);
+$('dgStop').onclick = () => post('/dungeonstop/' + dgDialog.dataset.n).then(() => log('จอที่ ' + dgDialog.dataset.n + ' จะหยุดหลังจบรอบนี้')).catch(fail);
+$('dgClear').onclick = () => post('/dungeon/' + dgDialog.dataset.n, {}).then((data) => { log(data.ok ? 'ลบการตั้งค่าดันเจี้ยนจอที่ ' + dgDialog.dataset.n : data.error); dgDialog.close(); }).catch(fail);
 
 // --- ย้ายลำดับแถว (ลากที่ ⋮⋮ หรือคลิก ⋮⋮ แล้วกด ↑ / ↓) ---
 // เปลี่ยนแค่ลำดับที่แสดง/จัดเรียง/เปิดทั้งหมด — จอที่ N ยังใช้ข้อมูลและพอร์ตเดิม ย้ายได้แม้จอเปิดอยู่

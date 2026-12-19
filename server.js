@@ -19,7 +19,7 @@ const MAX_INSTANCES = 50; // พอร์ตควบคุมใช้ 4401-445
 // 4 = มี GET /element (หาปุ่ม HTML จาก id — AFK ใช้แทน OCR), 5 = ชื่อหน้าต่างแสดงเวอร์ชัน launcher/client
 // 6 = /state มี loads/bot/saver (AFK อัตโนมัติหลังโหลดใหม่ + สถานะบอท), 7 = แก้การตรวจว่าแสดงอยู่ (องค์ประกอบ fixed)
 // 8 = ตัวนับดาเมจ (GET /damage, action dmgReset), 9 = ที่มาดาเมจ (summon/dot) + GET /damage-debug, 10 = สถิติฆ่ามอน (kills), 11 = EXP/silver ต่อเวลา (econ), 12 = แยกที่มาดาเมจ: ระเบิดคอมโบธาตุ / การ์ด, 13 = แก้ป้ายการ์ดผิด + ระเบิด/การ์ดไม่นับเป็นครั้งที่ตี, 14 = จำนวนคนออนไลน์ทั้งเซิร์ฟใน /state (online)
-const CLIENT_VERSION = 17; // 17 = จุดฟาร์ม: /state มี pos/dead, action walkTo, element area-<id>/minimap-coords/wm-zoom-out
+const CLIENT_VERSION = 19; // 19 = ดันเจี้ยน: /state มี dg, GET /dungeons, action clickWorld, element dungeon-toggle/dkind-/dsrc-/dtab-tier/dgroup-/dg-leave · 17 = จุดฟาร์ม: /state มี pos/dead, action walkTo, element area-<id>/minimap-coords/wm-zoom-out · 18 = GET /maps (แผนที่ทั้งหมดจากเกม)
 const OUTDATED = 'จอนี้ยังใช้โค้ดหน้าต่างเกมรุ่นเก่า — ปิดจอแล้วเปิดใหม่ 1 ครั้ง';
 const FPS_CHOICES = [0, 20, 10, 5]; // เฟรมเรตเกมตอนซ่อน — 0 = ไม่จำกัด (ค่าเดิม)
 const ACTIONS = ['pip', 'fullscreen', 'refresh', 'mute', 'focus', 'hide', 'show', 'toggleHide', 'quit', 'dmgReset'];
@@ -31,6 +31,7 @@ const DEFAULT_CONFIG = {
   titles: {}, autoStart: [], hiddenFps: 0,
   autoAfk: [], // จอที่ให้เข้าหน้าประหยัดพลังงานเองทุกครั้งที่เกมโหลดใหม่ (เปิด/รีเฟรช/กู้คืน)
   worldBoss: [], // จอที่ให้เข้า World Boss เองเมื่อบอสเปิด
+  dungeon: {}, // ดันเจี้ยนอัตโนมัติต่อจอ { "N": { mode: count|daily, kind, count, tiers: {kind: map}, time: "HH:MM"|'', ran } }
   farm: {}, // จุดฟาร์มต่อจอ { "N": { area, x, y, auto } } — area = id แผนที่ในเกม (เช่น lunar), x,y = พิกัดใต้มินิแมป
   dataDirs: {}, // โฟลเดอร์ข้อมูลเฉพาะจอ เช่น { "6": "saved\\Instance6" } — ไม่ระบุ = <instancesDir>\InstanceN
   order: [], // ลำดับแถวในหน้าเว็บ/การจัดเรียง (เลขจอ) — ไม่ระบุ = 1, 2, 3, …
@@ -39,21 +40,29 @@ const DEFAULT_CONFIG = {
 
 const cleanTitle = (t) => (typeof t === 'string' ? t.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 60) : '');
 const isScreen = (n) => Number.isInteger(n) && n >= 1 && n <= MAX_INSTANCES;
-// แผนที่ฟาร์มในหน้าต่าง World Map ของเกม: [id, ชื่อที่เกมแสดง, เลเวล] (เมือง/สนาม PvP ไม่ใส่)
-const FARM_MAPS = [
-  ['field', 'Verdant Forest', '1–10'], ['meadow', 'Honeybloom Meadow', '11–20'], ['snow', 'Frostveil Pass', '21–30'],
-  ['desert', 'Sunscar Desert', '31–40'], ['swamp', 'Mirewillow Marsh', '41–50'], ['wildwood', 'Elderwood Forest', '51–60'],
-  ['dunes', 'Crimson Dunes', '61–70'], ['shrine', 'Sakuramori Shrine', '71–80'], ['glacier', 'Frostfang Glacier', '71–80'],
-  ['caldera', 'Emberfall Caldera', '81–90'], ['moor', 'Gloomveil Moor', '91–100'], ['crystal', 'Amethyst Hollows', '101–110'],
-  ['starfall', 'Starfall Ruins', '101–110'], ['tempest', 'Stormcrest Peaks', '111–120'], ['citadel', 'Sunfallen Citadel', '121–130'],
-  ['abyss', 'Drowned Sanctum', '121–130'], ['colony', 'Iron Graveyard', '131–140'], ['lunar', 'Shattered Moon', '131–140'],
-  ['toyworks', 'Frostbell Toyworks', '141–150'], ['chocolate', 'Frostbell Chocolate Works', '141–150'], ['neon', 'Neon Sprawl', '151–160'],
-];
-// ponytail: แผนที่ฟาร์มทุกอันตอนนี้ 3072×3072 px (96×96 ช่อง ช่องละ 32 px) — ถ้าเกมเพิ่มแผนที่ขนาดอื่น ให้เก็บขนาดแยกต่อแผนที่
-const MAP_PX = 3072;
-const mapName = (id) => (FARM_MAPS.find((m) => m[0] === id) || [id, id])[1];
-const cleanFarm = (v) => (v && FARM_MAPS.some((m) => m[0] === v.area) && [v.x, v.y].every((c) => Number.isInteger(c) && c >= 0 && c < MAP_PX / 32)
-  ? { area: v.area, x: v.x, y: v.y, auto: v.auto === true } : null);
+// จุดฟาร์ม: area = id แผนที่ในเกม · ตรวจกับรายการแผนที่จริงตอนตั้ง (route /farm) เพราะรายการมาจากหน้าต่างเกม
+// x,y = null ทั้งคู่ = เลือกแค่แผนที่ (ถึงแผนที่แล้วเริ่ม Auto Play ตรงที่เข้ามาเลย)
+const isXY = (c) => Number.isInteger(c) && c >= 0 && c < 1000;
+const cleanFarm = (v) => (v && typeof v.area === 'string' && /^\w{1,32}$/.test(v.area)
+  && ((isXY(v.x) && isXY(v.y)) || (v.x == null && v.y == null))
+  ? { area: v.area, x: isXY(v.x) ? v.x : null, y: isXY(v.y) ? v.y : null, auto: v.auto === true } : null);
+const hasXY = (spot) => spot.x !== null && spot.y !== null;
+// ดันเจี้ยนอัตโนมัติ (ดูส่วน "ดันเจี้ยนอัตโนมัติ" ด้านล่าง)
+const DG_KINDS = ['depths', 'reef', 'grotto', 'wyrmcoil']; // = id แผนที่ตอนอยู่ในดันด้วย · Spire/Lantern/Clone Lab กติกาต่างกัน ยังไม่รองรับ
+const isDgArea = (a) => DG_KINDS.includes(a);
+const cleanDungeon = (v) => {
+  if (!v || typeof v !== 'object') return null;
+  const tiers = {};
+  for (const k of DG_KINDS) if (typeof (v.tiers || {})[k] === 'string' && /^\w{1,32}$/.test(v.tiers[k])) tiers[k] = v.tiers[k];
+  return {
+    mode: v.mode === 'daily' ? 'daily' : 'count',
+    kind: DG_KINDS.includes(v.kind) ? v.kind : 'depths',
+    count: Number.isInteger(v.count) && v.count >= 1 && v.count <= 10 ? v.count : 1,
+    tiers,
+    time: typeof v.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v.time) ? v.time : '',
+    ran: typeof v.ran === 'string' && /^\d{4}-\d\d-\d\d$/.test(v.ran) ? v.ran : '',
+  };
+};
 
 function loadConfig() {
   try {
@@ -79,6 +88,8 @@ function loadConfig() {
       worldBoss: Array.isArray(parsed.worldBoss) ? [...new Set(parsed.worldBoss.filter(isScreen))].sort((a, b) => a - b) : [],
       farm: Object.fromEntries(Object.entries(parsed.farm && typeof parsed.farm === 'object' ? parsed.farm : {})
         .filter(([k]) => isScreen(Number(k))).map(([k, v]) => [k, cleanFarm(v)]).filter(([, v]) => v)),
+      dungeon: Object.fromEntries(Object.entries(parsed.dungeon && typeof parsed.dungeon === 'object' ? parsed.dungeon : {})
+        .filter(([k]) => isScreen(Number(k))).map(([k, v]) => [k, cleanDungeon(v)]).filter(([, v]) => v)),
       hiddenFps: FPS_CHOICES.includes(parsed.hiddenFps) ? parsed.hiddenFps : DEFAULT_CONFIG.hiddenFps,
       dataDirs,
       order: Array.isArray(parsed.order) ? parsed.order.filter(isScreen) : [],
@@ -402,6 +413,7 @@ async function autoAfkTick() {
 //          อยู่ในมิติ → ตายให้เกิดใหม่, เอาติ๊ก "จำกัดพื้นที่" ออก, บอทหยุดให้เริ่ม · ออกมาแล้ว → คืนค่าติ๊กเดิมและเริ่มบอทใหม่
 const WB_AREA = 'breach';
 const WB_RETRY_MS = 60000;
+const WB_AFTER_MS = 10 * 60000; // หลังออกจากมิติ ไม่เข้าอีก 10 นาที (บอสเกิดทุก 3 ชม.)
 const wbTried = {};        // n → เวลาที่ลองเข้าครั้งล่าสุด
 const wbWasIn = {};        // n → เคยอยู่ในมิติ (ไว้คืนค่าบอทหลังเกมส่งกลับที่เดิม)
 const wbRange = {};        // n → ค่าติ๊ก "จำกัดพื้นที่หาของ/มอนสเตอร์" ก่อนเข้ามิติ
@@ -431,7 +443,7 @@ async function screenAction(n, action) {
   if (!r || !r.ok) throw new Error(r ? r.error : 'จอนี้ไม่ได้เปิดอยู่');
 }
 
-// แผง Bot Settings (กด B) — เปิดให้ถ้ายังปิด ทำ fn แล้วปิดคืนถ้าเราเปิดเอง (B สลับเปิด/ปิด จึงไม่กดถ้าเปิดอยู่แล้ว)
+// แผง Bot Settings (กด B) — เปิดให้ถ้ายังปิด ทำ fn แล้วปิดแผงเสมอ (B สลับเปิด/ปิด จึงกดเฉพาะตอนสถานะไม่ตรง)
 async function withBotPanel(n, fn) {
   const b = await elementOf(n, 'bot-run');
   if (!b || !b.found) throw new Error('ไม่เจอแผง Bot Settings (#bot-run)');
@@ -440,7 +452,25 @@ async function withBotPanel(n, fn) {
     await screenAction(n, 'key?k=b');
     if (!await waitElement(n, 'bot-run', (e) => e.visible)) throw new Error('กด B แล้วแต่แผง Bot Settings ไม่ขึ้น');
   }
-  try { return await fn(); } finally { if (opened) await screenAction(n, 'key?k=b').catch(() => {}); }
+  try { return await fn(); } finally {
+    // ปิดแผงทุกครั้งหลังตั้งบอทเสร็จ แม้แผงเปิดค้างอยู่ก่อนแล้ว (ผู้ใช้ขอ 2026-12-19: เปิดแล้วอย่าลืมปิด) · B สลับ จึงกดเฉพาะตอนยังเปิดอยู่
+    await closeBotPanel(n).catch(() => {});
+  }
+}
+// ปิดแผง Bot Settings ถ้ายังเปิดอยู่ แล้วรอให้ปิดจริง (B สลับ จึงกดเฉพาะตอนเปิด · ไม่ปิดด้วย B → ลอง Escape)
+async function closeBotPanel(n) {
+  for (const k of ['b', 'Escape']) {
+    const w = await elementOf(n, 'bot-window');
+    if (!w || !w.visible) return;
+    await screenAction(n, 'key?k=' + k);
+    if (await waitElement(n, 'bot-window', (e) => !e.visible, 2000)) return;
+  }
+}
+// ออกจากหน้าประหยัดพลังงาน · แผง Bot Settings ที่ AFK เปิดไว้ยังค้างอยู่ใต้หน้านั้น จึงปิดให้ด้วย
+async function leaveSaver(n) {
+  await screenAction(n, 'saverExit');
+  if (!await waitElement(n, 'battery-saver', (e) => !e.visible)) throw new Error('ออกจากหน้าประหยัดพลังงานไม่ได้');
+  await closeBotPanel(n).catch(() => {});
 }
 const saysStart = (e) => /start|เริ่ม/i.test(e.text); // #bot-run สลับ Start/Stop · เกมอาจแปลเป็นไทย
 
@@ -478,8 +508,7 @@ async function runWorldBoss(n) {
   const st = await callInstance(n, 'GET', '/state');
   if (!st) throw new Error('จอนี้ไม่ได้เปิดอยู่');
   if (st.saver) { // หน้าประหยัดพลังงานบังทั้งจอ — ต้องเลื่อนปุ่มออกก่อน
-    await screenAction(n, 'saverExit');
-    if (!await waitElement(n, 'battery-saver', (e) => !e.visible)) throw new Error('ออกจากหน้าประหยัดพลังงานไม่ได้');
+    await leaveSaver(n);
   }
   // ปุ่ม #world-boss-button สลับเปิด/ปิดหน้าต่าง จึงกดเฉพาะตอนหน้าต่างยังปิด · ปกติปุ่มซ่อนอยู่ในเมนู ☰ (#menu-more-button)
   const win = await elementOf(n, 'world-boss-window');
@@ -504,7 +533,10 @@ async function runWorldBoss(n) {
     return `ครบ ${quotaOf(n).used}/${quotaOf(n).limit} ครั้งของวันนี้แล้ว ไม่เข้า`;
   }
   const go = await waitElement(n, 'wbw-enter', (e) => e.visible && !e.disabled, 6000);
-  if (!go) throw new Error('ไม่เจอปุ่ม "เข้ามิติแตกร้าว" (บอสอาจจบแล้ว หรือเลเวลไม่ถึง 81)');
+  if (!go) {
+    await screenAction(n, 'key?k=Escape').catch(() => {}); // ปิดหน้าต่างที่เราเปิด ไม่ให้ค้างบนจอ
+    throw new Error('ไม่เจอปุ่ม "เข้ามิติแตกร้าว" (บอสอาจจบแล้ว หรือเลเวลไม่ถึง 81)');
+  }
   await clickPoint(n, go.x, go.y);
   for (let i = 0; i < 12; i++) { // area ในจอเกมอัปเดตทุก 5 วิ
     await sleep(1000);
@@ -527,7 +559,7 @@ async function worldBossTick() {
     for (const n of CONFIG.worldBoss) {
       if (!isActive(n) || wbRunning.has(n)) continue;
       const st = await callInstance(n, 'GET', '/state');
-      if (!st || (st.ver || 1) < CLIENT_VERSION) continue;
+      if (!st || (st.ver || 1) < CLIENT_VERSION || isDgArea(st.area)) continue; // ในดันเจี้ยนเข้ามิติบอสไม่ได้
       const inside = st.area === WB_AREA;
       let job = null;
       if (inside) wbWasIn[n] = true;
@@ -556,6 +588,8 @@ async function worldBossTick() {
         job = async () => {
           await botSetup(n, { range: wbRange[n], restart: true });
           delete wbWasIn[n]; delete wbRange[n];
+          // เครื่องหมายบอสบนปุ่มเกม (wb) หายช้าได้ถึง ~65 วิ หลังจบรอบ — กันไม่ให้พยายามเข้ารอบเดิมซ้ำ (ทดสอบ 18:06 เจอแล้ว)
+          wbTried[n] = Date.now() + WB_AFTER_MS;
           return 'จบ World Boss — คืนค่า "จำกัดพื้นที่" และเริ่ม Auto Play ใหม่ที่จุดเดิมแล้ว';
         };
       }
@@ -585,6 +619,18 @@ const FARM_RETRY_MS = 60000;
 const farmRunning = new Set();
 const farmTried = {}, farmLoads = {}, farmReload = new Set();
 const farmLast = {};            // n → { at, ok, msg } ผลล่าสุด (แนบใน /status)
+// รายการแผนที่ทั้งหมดที่ไปได้จาก World Map ของเกม [{id, name, sub, w, h}] — ขอจากหน้าต่างเกมที่เปิดอยู่ (GET /maps, client v18)
+// แล้วจำไว้ในหน่วยความจำ (ข้อมูลมาจากเกมเอง แผนที่ใหม่/ขนาดใหม่ตามเกมอัตโนมัติ · ต้องรีสตาร์ต launcher ถึงจะอ่านใหม่)
+let mapsCache = null;
+async function getMaps(prefer) {
+  if (mapsCache) return mapsCache;
+  for (const n of [prefer, ...screenOrder()].filter((x, k, a) => x && a.indexOf(x) === k)) {
+    const r = await callInstance(n, 'GET', '/maps');
+    if (r && r.ok && Array.isArray(r.maps) && r.maps.length) return (mapsCache = r.maps);
+  }
+  return null;
+}
+const mapName = (id) => ((mapsCache || []).find((m) => m.id === id) || { name: id }).name;
 const coordsOf = async (n) => {
   const c = await elementOf(n, 'minimap-coords');
   const m = c && c.found && c.text.match(/(\d+)\s*,\s*(\d+)/);
@@ -609,7 +655,7 @@ async function openTravel(n, area) {
   if (!node) throw new Error('ไม่เจอ ' + mapName(area) + ' ในหน้าต่าง World Map');
   await clickPoint(n, node.x, node.y);
   const go = await waitElement(n, 'world-travel', (e) => e.visible && !e.disabled);
-  if (!go) throw new Error('ไม่เจอปุ่มเดินทางในหน้าต่าง World Map');
+  if (!go) { await screenAction(n, 'key?k=Escape'); throw new Error('ไม่เจอปุ่มเดินทางในหน้าต่าง World Map'); }
   await clickPoint(n, go.x, go.y);
   await sleep(1000);
   const still = await elementOf(n, 'world-window');
@@ -622,14 +668,15 @@ async function openTravel(n, area) {
 async function runFarm(n) {
   const spot = CONFIG.farm[n];
   if (!spot) throw new Error('ยังไม่ได้ตั้งจุดฟาร์ม');
-  const where = mapName(spot.area) + ' ' + spot.x + ',' + spot.y;
+  const info = ((await getMaps(n)) || []).find((m) => m.id === spot.area);
+  if (!info) throw new Error('ไม่รู้จักแผนที่ ' + spot.area + ' (เปิดจอที่ใช้โค้ดล่าสุดอย่างน้อย 1 จอ)');
+  const where = info.name + (hasXY(spot) ? ' ' + spot.x + ',' + spot.y : '');
   let st = await callInstance(n, 'GET', '/state');
   if (!st) throw new Error('จอนี้ไม่ได้เปิดอยู่');
   if ((st.ver || 1) < CLIENT_VERSION) throw new Error(OUTDATED);
   if (st.area === WB_AREA) throw new Error('อยู่ในมิติ World Boss — รอจบรอบก่อน');
   if (st.saver) {
-    await screenAction(n, 'saverExit');
-    if (!await waitElement(n, 'battery-saver', (e) => !e.visible)) throw new Error('ออกจากหน้าประหยัดพลังงานไม่ได้');
+    await leaveSaver(n);
   }
   const dead = await elementOf(n, 'revive-button'); // ตาย → เกิดที่เมือง (ฟรี) แล้วเดินกลับ
   if (dead && dead.visible) { await clickPoint(n, dead.x, dead.y); await sleep(3000); }
@@ -640,11 +687,18 @@ async function runFarm(n) {
     if (Date.now() - t0 > 10 * 60e3) throw new Error('เดินทางไป ' + mapName(spot.area) + ' ไม่ถึงใน 10 นาที');
     const key = st.area + ':' + st.pos;
     still = key === seen ? still + 1 : 0;
-    if (!seen || still >= 4) { await openTravel(n, spot.area); still = 0; }
+    // สั่งซ้ำระหว่างทาง (เช่นรอโหลดแผนที่) ปุ่มเดินทางอาจกดไม่ได้ — ไม่ถือว่าพัง รอต่อจนครบ 10 นาที
+    if (!seen) await openTravel(n, spot.area);
+    else if (still >= 4) { await openTravel(n, spot.area).catch(() => {}); still = 0; }
     seen = key;
     await sleep(5000);
   }
   if (!st) throw new Error('จอปิดไปแล้ว');
+  // ไม่ได้เลือกจุด → เริ่ม Auto Play ตรงที่เข้าแผนที่มาเลย (ไม่แตะ "จำกัดพื้นที่" ของผู้ใช้)
+  if (!hasXY(spot)) {
+    await botSetup(n, { restart: true });
+    return 'ถึง ' + where + ' แล้ว เริ่ม Auto Play ตรงที่เข้ามา';
+  }
   // 2) เดินไปจุด — ตัวละครยังไม่ขยับ (เพิ่งคลิก/ติด/จุดอยู่นอกกรอบมินิแมป) → คลิกซ้ำ
   const t1 = Date.now();
   let prev = null;
@@ -652,7 +706,7 @@ async function runFarm(n) {
     const at = await coordsOf(n);
     if (Math.abs(at[0] - spot.x) <= 1 && Math.abs(at[1] - spot.y) <= 1) break;
     if (Date.now() - t1 > 3 * 60e3) throw new Error('เดินไปจุด ' + spot.x + ',' + spot.y + ' ไม่ถึงใน 3 นาที (จุดนี้อาจเดินไปไม่ได้)');
-    if (!prev || prev.join() === at.join()) await screenAction(n, `walkTo?x=${spot.x}&y=${spot.y}&w=${MAP_PX}&h=${MAP_PX}`);
+    if (!prev || prev.join() === at.join()) await screenAction(n, `walkTo?x=${spot.x}&y=${spot.y}&w=${info.w}&h=${info.h}`);
     prev = at;
     await sleep(2000);
   }
@@ -676,13 +730,13 @@ async function farmTick() {
   try {
     for (const [k, spot] of Object.entries(CONFIG.farm)) {
       const n = Number(k);
-      if (!spot.auto || !isActive(n) || farmRunning.has(n) || wbRunning.has(n) || wbWasIn[n]) continue;
+      if (!spot.auto || !isActive(n) || farmRunning.has(n) || wbRunning.has(n) || wbWasIn[n] || dgRuns[n]) continue;
       const st = await callInstance(n, 'GET', '/state');
       if (!st || (st.ver || 1) < CLIENT_VERSION) continue;
       if (st.loads !== farmLoads[n]) { if (n in farmLoads) farmReload.add(n); farmLoads[n] = st.loads; } // เห็นครั้งแรก = แค่จำไว้
-      if (!st.area || !st.pos || st.area === WB_AREA || st.saver) continue;
+      if (!st.area || !st.pos || st.area === WB_AREA || isDgArea(st.area) || st.saver) continue;
       if (st.wb && CONFIG.worldBoss.includes(n) && !quotaFull(n)) continue; // บอสโลกเปิด → ให้ระบบ World Boss ก่อน
-      const here = st.area === spot.area, far = here && Math.hypot(st.pos[0] - spot.x, st.pos[1] - spot.y) > FARM_DRIFT;
+      const here = st.area === spot.area, far = here && hasXY(spot) && Math.hypot(st.pos[0] - spot.x, st.pos[1] - spot.y) > FARM_DRIFT;
       if (here && !far && st.bot === 'running') farmReload.delete(n);
       const why = st.dead ? 'ตาย' : !here && st.bot !== 'running' ? 'อยู่แผนที่อื่น' : far ? 'ออกห่างจากจุด'
         : farmReload.has(n) && st.bot === 'stopped' ? 'เกมโหลดใหม่' : null;
@@ -692,6 +746,227 @@ async function farmTick() {
     }
   } finally {
     farmTicking = false;
+  }
+}
+
+// --- ดันเจี้ยนอัตโนมัติ (CONFIG.dungeon, launcher 1.8.0, client v19) ---
+// ลงผ่านหน้าต่าง Dungeons ของเกม (ใช้ Dungeon Ticket 1 ใบ/รอบ, ลงได้ดันละ 10 รอบ/วัน รีเซ็ตเที่ยงคืน):
+//   เปิดหน้าต่าง → แท็บดัน → แท็บเลือกระดับ → กลุ่มง่าย/ปกติ → แผนที่ (ระดับ) → ตั๋วหมดกดซื้อ (5,000 Silver) → เข้า
+// ข้างใน: เอาติ๊ก "จำกัดพื้นที่" ออกแล้วเปิด Auto Play (บอทของเกมเดินไปห้องถัดไปเองจนถึงห้องบอส)
+//   หีบ (ห้องสมบัติ/หีบบอส) บอทไม่เปิดให้ → หยุดบอท คลิกที่หีบบนฉาก (ไกล = เกมเดินไปหา) → "เปิดหีบ" → ยืนนิ่งจนเปิด → เปิดบอทต่อ
+//   เปิดหีบบอสแล้ว → กด 🚪 สองครั้ง (กดยืนยัน) ออก · หมดเวลา/ตายหมดปาร์ตี้ เกมส่งออกเอง · เกมพากลับที่เดิมเสมอ
+//   ตายในดัน 10 วิ → กด "เกิดจุดเดิม" ถ้ากดได้ (เสีย Silver ตามเกม)
+// ออกแล้ว: คืนค่าติ๊กจำกัดพื้นที่และหยุด-เริ่ม Auto Play ใหม่ตรงที่กลับมา (จุดฟาร์มอัตโนมัติจะพากลับจุดเองถ้าตั้งไว้)
+// mode count = ลงดัน kind ซ้ำ count รอบ · daily = ลงทุกดันใน DG_KINDS ดันละ 1 รอบ · tiers = แผนที่ที่เลือกต่อดัน (ว่าง = ระดับที่เกมเลือกให้)
+// time "HH:MM" (เวลาไทย) = เริ่มเองวันละครั้ง (ran = วันที่เริ่มไปแล้ว) · World Boss มาก่อน: รอจนจบถ้าจอนี้ตั้งเข้า World Boss และยังมีโควตา
+const dgRuns = {};      // n → { total, done, cur, stop } งานที่กำลังทำ
+const dgLast = {};      // n → { at, ok, msg } ผลล่าสุด (แนบใน /status)
+const dgRange = {};     // n → ค่าติ๊กจำกัดพื้นที่ก่อนลงดัน (คืนหลังออก) — หน่วยความจำเท่านั้น
+let dgCache = null;     // รายการดัน/ระดับจากเกม (GET /dungeons ของจอ, client v19)
+async function getDungeons(prefer) {
+  if (dgCache) return dgCache;
+  for (const n of [prefer, ...screenOrder()].filter((x, k, a) => x && a.indexOf(x) === k)) {
+    const r = await callInstance(n, 'GET', '/dungeons');
+    if (r && r.ok && Array.isArray(r.tiers) && r.tiers.length) {
+      return (dgCache = { kinds: r.kinds.filter((k) => DG_KINDS.includes(k.id)), tiers: r.tiers });
+    }
+  }
+  return null;
+}
+const dgSay = (n, ok, msg) => { dgLast[n] = { at: Date.now(), ok, msg }; if (!ok) console.error(`ดันเจี้ยนจอที่ ${n}:`, msg); };
+// GET /state หมดเวลา 0.8 วิได้ตอนเกมทำงานหนัก (ทดสอบ 20:43 ในดันจริง: ครั้งเดียวทำงานทั้งงานหยุด) — ลองซ้ำก่อนถือว่าจอปิด
+const stateOf = async (n) => {
+  for (let i = 0; i < 4; i++) { const st = await callInstance(n, 'GET', '/state'); if (st) return st; await sleep(1500); }
+  throw new Error('จอนี้ไม่ได้เปิดอยู่');
+};
+const wbFirst = (n, st) => wbRunning.has(n) || wbWasIn[n] || (st.wb && CONFIG.worldBoss.includes(n) && !quotaFull(n));
+
+async function openDungeonWindow(n) {
+  const win = await elementOf(n, 'dungeon-window');
+  if (!win || !win.found) throw new Error('หน้าเกมไม่มีหน้าต่าง Dungeons');
+  if (win.visible) return;
+  let b = await elementOf(n, 'dungeon-toggle'); // ปุ่มบนแถบเครื่องมือ (สลับเปิด/ปิด) — แถบแคบอาจอยู่ในเมนู ☰
+  if (!b || !b.visible) {
+    const m = await elementOf(n, 'menu-more-button');
+    if (!m || !m.visible) throw new Error('ไม่เจอปุ่มดันเจี้ยนและปุ่มเมนู ☰ ของเกม');
+    await clickPoint(n, m.x, m.y);
+    b = await waitElement(n, 'dungeon-toggle', (e) => e.visible);
+    if (!b) throw new Error('เปิดเมนูแล้วไม่เจอปุ่มดันเจี้ยน');
+  }
+  await clickPoint(n, b.x, b.y);
+  if (!await waitElement(n, 'dungeon-window', (e) => e.visible)) throw new Error('กดปุ่มดันเจี้ยนแล้วหน้าต่างไม่ขึ้น');
+}
+
+async function enterDungeon(n, kind, src) {
+  const fail = async (msg) => { await screenAction(n, 'key?k=Escape').catch(() => {}); throw new Error(msg); };
+  await openDungeonWindow(n);
+  const tab = await waitElement(n, 'dkind-' + kind + '&scroll=1', (e) => e.visible);
+  if (!tab) await fail('ไม่เจอดัน ' + kind + ' ในหน้าต่าง Dungeons');
+  await clickPoint(n, tab.x, tab.y);
+  await sleep(400);
+  if (src) {
+    const band = ((await getDungeons(n)) || { tiers: [] }).tiers.find((t) => t.maps.some((m) => m.id === src));
+    if (!band) await fail('ไม่รู้จักระดับ ' + src);
+    const t = await elementOf(n, 'dtab-tier');
+    if (t && t.visible) { await clickPoint(n, t.x, t.y); await sleep(300); }
+    const g = await elementOf(n, 'dgroup-' + band.group);
+    if (g && g.visible) { await clickPoint(n, g.x, g.y); await sleep(300); }
+    const s = await waitElement(n, 'dsrc-' + src + '&scroll=1', (e) => e.visible);
+    if (!s) await fail('ไม่เจอระดับที่เลือกในหน้าต่างดัน');
+    await clickPoint(n, s.x, s.y);
+    await sleep(400);
+  }
+  // ตั๋วหมด → เกมซ่อนปุ่มเข้าและแสดงปุ่มซื้อ
+  const buy = await elementOf(n, 'dungeon-buy');
+  if (buy && buy.visible) {
+    if (buy.disabled) await fail('Dungeon Ticket หมด และ Silver ไม่พอซื้อ');
+    await clickPoint(n, buy.x, buy.y);
+    if (!await waitElement(n, 'dungeon-enter', (e) => e.visible, 10000)) await fail('กดซื้อ Dungeon Ticket แล้วแต่ยังไม่ได้ตั๋ว');
+  }
+  const go = await waitElement(n, 'dungeon-enter', (e) => e.visible, 3000);
+  if (!go) await fail('ไม่เจอปุ่มเข้าดัน');
+  if (go.disabled) {
+    const note = await elementOf(n, 'dungeon-note');
+    await fail((note && note.visible && note.text) || 'เกมไม่ให้เข้าดันนี้ตอนนี้ (' + go.text + ')');
+  }
+  await clickPoint(n, go.x, go.y);
+  for (let i = 0; i < 15; i++) {
+    await sleep(1000);
+    if (isDgArea((await stateOf(n)).area)) return;
+  }
+  await fail('กดเข้าดันแล้ว แต่ยังไม่ได้ย้ายเข้าไป');
+}
+
+// เปิดหีบ 1 ใบ: คลิกที่หีบ (ไกล → เกมเดินไปหา, ใกล้ → หน้าต่างหีบขึ้น) แล้วกด "เปิดหีบ" และยืนนิ่งจนเปิด
+async function openChest(n, chest) {
+  const st = await stateOf(n);
+  if (st.bot === 'running') await screenAction(n, 'key?k=f'); // F = สลับ Auto Play ของเกม (บอทแย่งเดิน)
+  const opened = async () => { const s = await stateOf(n); const c = s.dg && s.dg.chests.find((x) => x.room === chest.room); return !s.dg || !c || c.opened; };
+  for (let i = 0; i < 8; i++) {
+    const dlg = await elementOf(n, 'depths-chest-open');
+    if (dlg && dlg.visible) {
+      if (dlg.disabled) throw new Error('หีบยังเปิดไม่ได้');
+      await clickPoint(n, dlg.x, dlg.y);
+      let ok = false;
+      for (let t = 0; t < 12 && !ok; t++) { await sleep(1000); ok = await opened(); }
+      if (!ok) throw new Error('กดเปิดหีบแล้วแต่หีบยังไม่เปิด');
+      // หน้าต่าง "รางวัลจากหีบ": ของวางอยู่ข้างหีบจนกด "รับทั้งหมด" (#chest-reward-claim) — ออกจากดันก่อนกดรับ ของอาจหาย (ทดสอบจริง 20:46)
+      const claim = await waitElement(n, 'chest-reward-claim', (e) => e.visible, 6000);
+      if (!claim) throw new Error('เปิดหีบแล้วแต่ไม่เห็นปุ่มรับรางวัล');
+      await clickPoint(n, claim.x, claim.y);
+      if (!await waitElement(n, 'chest-reward', (e) => !e.visible, 5000)) throw new Error('กดรับรางวัลแล้วแต่หน้าต่างรางวัลยังไม่ปิด');
+      await sleep(1500); // ให้ของเข้ากระเป๋าก่อนเปิดบอท/ออกจากดัน
+      return;
+    }
+    if (await opened()) return;
+    await screenAction(n, `clickWorld?x=${Math.round(chest.x)}&y=${Math.round(chest.y - 30)}`); // จุดกลางรูปหีบ (หีบสูงขึ้นไปจากจุดฐาน)
+    await sleep(2500);
+  }
+  throw new Error('เดินไปเปิดหีบไม่ถึง');
+}
+
+async function leaveDungeon(n) {
+  for (let i = 0; i < 2; i++) { // 🚪 ครั้งแรก = เตรียม, ครั้งที่สอง (ภายในไม่กี่วิ) = ออกจริง
+    const b = await elementOf(n, 'dg-leave');
+    if (!b || !b.visible) return;
+    await clickPoint(n, b.x, b.y);
+    await sleep(600);
+  }
+}
+
+// อยู่ในดันแล้ว: ให้บอทตีจนจบ เปิดหีบ แล้วออก — คืนเมื่อออกจากดัน
+async function fightDungeon(n) {
+  if (dgRange[n] === undefined) dgRange[n] = await botSetup(n, { range: false });
+  const t0 = Date.now();
+  let deadSince = 0, failed = 0;
+  for (;;) {
+    await sleep(3000);
+    const st = await stateOf(n);
+    if (!isDgArea(st.area)) return;
+    if (Date.now() - t0 > 40 * 60e3) throw new Error('อยู่ในดันนานเกิน 40 นาที');
+    if (st.saver) { await leaveSaver(n).catch(() => {}); continue; }
+    if (st.dead) {
+      deadSince = deadSince || Date.now();
+      const r = Date.now() - deadSince > 10000 && await elementOf(n, 'revive-here-button');
+      if (r && r.visible && !r.disabled) { await clickPoint(n, r.x, r.y); await sleep(2000); await botSetup(n); deadSince = 0; }
+      continue;
+    }
+    deadSince = 0;
+    const chests = (st.dg && st.dg.chests) || [];
+    const next = chests.filter((c) => !c.opened && !c.locked && failed < 3)
+      .sort((a, b) => (st.dg.me ? Math.hypot(a.x - st.dg.me[0], a.y - st.dg.me[1]) - Math.hypot(b.x - st.dg.me[0], b.y - st.dg.me[1]) : 0))[0];
+    if (next) {
+      try { await openChest(n, next); failed = 0; } catch (err) { failed++; dgSay(n, false, 'เปิดหีบไม่ได้: ' + err.message); }
+      await botSetup(n);
+      continue;
+    }
+    const boss = chests.find((c) => c.tier === 'boss');
+    if (boss && boss.opened) { await leaveDungeon(n); continue; }
+    if (st.bot === 'stopped') await botSetup(n);
+  }
+}
+
+async function runDungeonJob(n) {
+  const job = dgRuns[n];
+  const set = CONFIG.dungeon[n];
+  const queue = set.mode === 'daily' ? DG_KINDS : Array(set.count).fill(set.kind);
+  job.total = queue.length;
+  const name = (k) => (((dgCache || {}).kinds || []).find((x) => x.id === k) || { name: k }).name;
+  const errors = [];
+  for (const kind of queue) {
+    if (job.stop) break;
+    job.cur = name(kind);
+    let st = await stateOf(n);
+    if ((st.ver || 1) < CLIENT_VERSION) throw new Error(OUTDATED);
+    for (let w = 0; wbFirst(n, st) || st.area === WB_AREA; w++) { // World Boss มาก่อน
+      if (w > 120 || job.stop) throw new Error('รอ World Boss นานเกินไป');
+      dgSay(n, true, 'รอ World Boss จบก่อนลงดัน…');
+      await sleep(5000);
+      st = await stateOf(n);
+    }
+    dgSay(n, true, `กำลังลง ${job.cur} (${job.done + 1}/${job.total})…`);
+    try {
+      if (!isDgArea(st.area)) {
+        if (st.saver) await leaveSaver(n);
+        if (st.dead) { const r = await elementOf(n, 'revive-button'); if (r && r.visible) { await clickPoint(n, r.x, r.y); await sleep(3000); } }
+        await enterDungeon(n, kind, set.tiers[kind]);
+      }
+      await fightDungeon(n);
+      job.done++;
+    } catch (err) {
+      errors.push(job.cur + ': ' + err.message);
+      if (set.mode !== 'daily' || /ไม่ได้เปิดอยู่|รุ่นเก่า/.test(err.message)) break; // daily: ดันนี้ไม่ได้ ไปดันถัดไป
+    }
+    await sleep(3000);
+  }
+  if (dgRange[n] !== undefined) { // กลับที่เดิมแล้ว: คืนค่าติ๊กและเริ่มบอทใหม่ตรงนี้
+    await botSetup(n, { range: dgRange[n], restart: true }).catch(() => {});
+    delete dgRange[n];
+  }
+  const sum = `ลงดันครบ ${job.done}/${job.total} รอบ` + (job.stop ? ' (สั่งหยุด)' : '');
+  if (errors.length) throw new Error(sum + ' · ' + errors.join(' · '));
+  return sum;
+}
+
+function startDungeon(n, why) {
+  dgRuns[n] = { total: 0, done: 0, cur: '', stop: false };
+  dgSay(n, true, 'เริ่มลงดัน (' + why + ')…');
+  runDungeonJob(n)
+    .then((msg) => dgSay(n, true, msg))
+    .catch((err) => dgSay(n, false, err.message))
+    .finally(() => delete dgRuns[n]);
+}
+
+// เริ่มตามเวลาที่ตั้ง (เวลาไทย) วันละครั้ง — จอต้องเปิดอยู่ ถ้าปิดอยู่ตอนถึงเวลา เริ่มตอนเปิดจอในวันเดียวกัน
+async function dungeonTick() {
+  const now = new Date(Date.now() + 7 * 3600e3).toISOString().slice(11, 16), day = thaiDay();
+  for (const [k, set] of Object.entries(CONFIG.dungeon)) {
+    const n = Number(k);
+    if (!set.time || set.ran === day || now < set.time || !isActive(n) || dgRuns[n]) continue;
+    const st = await callInstance(n, 'GET', '/state');
+    if (!st || (st.ver || 1) < CLIENT_VERSION) continue;
+    updateConfig({ dungeon: { ...CONFIG.dungeon, [k]: { ...set, ran: day } } });
+    startDungeon(n, 'ตั้งเวลา ' + set.time);
   }
 }
 
@@ -831,7 +1106,7 @@ const LAUNCHER_VERSION = (() => {
 function configView() {
   const dirs = {};
   for (let n = 1; n <= CONFIG.instanceCount; n++) dirs[n] = relDir(instanceDir(n));
-  return { ...CONFIG, order: screenOrder(), dirs, farmMaps: FARM_MAPS, maxInstances: MAX_INSTANCES, fpsChoices: FPS_CHOICES, clientVersion: CLIENT_VERSION, launcher: LAUNCHER_VERSION };
+  return { ...CONFIG, order: screenOrder(), dirs, maxInstances: MAX_INSTANCES, fpsChoices: FPS_CHOICES, clientVersion: CLIENT_VERSION, launcher: LAUNCHER_VERSION };
 }
 
 function sendJson(res, code, body) {
@@ -879,10 +1154,19 @@ const server = http.createServer(async (req, res) => {
       for (const n of Object.keys(status)) if (status[n] && autoAfkLast[n]) status[n].autoAfkLast = autoAfkLast[n]; // ผล AFK อัตโนมัติล่าสุด
       for (const n of Object.keys(status)) if (status[n] && worldBossLast[n]) status[n].worldBossLast = worldBossLast[n]; // ผล World Boss ล่าสุด
       for (const n of CONFIG.worldBoss) if (status[n]) status[n].worldBossQuota = quotaOf(n);
+      for (const n of Object.keys(status)) if (status[n] && dgLast[n]) status[n].dungeonLast = { ...dgLast[n], run: dgRuns[n] || null }; // ดันเจี้ยน
       for (const n of Object.keys(status)) if (status[n] && farmLast[n]) status[n].farmLast = { ...farmLast[n], running: farmRunning.has(Number(n)) }; // จุดฟาร์ม
       return sendJson(res, 200, status);
     }
     if (req.method === 'GET' && req.url === '/displays') return sendJson(res, 200, await getDisplays());
+    if (req.method === 'GET' && req.url === '/dungeons') { // ดันเจี้ยนและระดับ (แผนที่) สำหรับหน้าต่างตั้งค่าดัน
+      const dg = await getDungeons();
+      return sendJson(res, 200, dg ? { ok: true, ...dg } : { ok: false, error: 'ยังไม่มีจอที่เปิดอยู่ (โค้ดล่าสุด) ให้อ่านรายการดันเจี้ยน' });
+    }
+    if (req.method === 'GET' && req.url === '/maps') { // แผนที่ทั้งหมดสำหรับเมนูจุดฟาร์ม
+      const maps = await getMaps();
+      return sendJson(res, 200, maps ? { ok: true, maps } : { ok: false, error: 'ยังไม่มีจอที่เปิดอยู่ (โค้ดล่าสุด) ให้อ่านรายการแผนที่' });
+    }
     // ดาเมจของจอ n (ตัวนับใน client/damage-meter.js) — since = เลขลำดับล่าสุดที่หน้าเว็บมีแล้ว · summary=1 = ยอดสรุปสำหรับแถวจอ
     const dmg = req.method === 'GET' && req.url.match(/^\/damage\/(\d+)(?:\?(?:since=(\d+)|(summary)=1))?$/);
     if (dmg) {
@@ -897,7 +1181,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method !== 'POST') return sendJson(res, 404, { ok: false, error: 'not found' });
 
     // คำสั่งที่ระบุจอ: /<คำสั่ง>/<n> หรือ /instance/<n>/<action>
-    const screenMatch = req.url.match(/^\/(launch|title|autostart|autoafk|worldboss|farm|farmgo|backup|key|afk|restart|dmgdebug|remove)\/(\d+)$/);
+    const screenMatch = req.url.match(/^\/(launch|title|autostart|autoafk|worldboss|farm|farmgo|dungeon|dungeongo|dungeonstop|backup|key|afk|restart|dmgdebug|remove)\/(\d+)$/);
     const actionMatch = req.url.match(/^\/instance\/(\d+)\/(\w+)$/);
     const n = Number((screenMatch || actionMatch || [])[screenMatch ? 2 : 1]);
     if ((screenMatch || actionMatch) && !isActive(n)) {
@@ -942,6 +1226,7 @@ const server = http.createServer(async (req, res) => {
             removed: [...CONFIG.removed, n].sort((a, b) => a - b),
             order: drop(CONFIG.order), autoStart: drop(CONFIG.autoStart), autoAfk: drop(CONFIG.autoAfk), worldBoss: drop(CONFIG.worldBoss),
             farm: Object.fromEntries(Object.entries(CONFIG.farm).filter(([k]) => Number(k) !== n)),
+            dungeon: Object.fromEntries(Object.entries(CONFIG.dungeon).filter(([k]) => Number(k) !== n)),
           });
           return sendJson(res, 200, { ok: true });
         }
@@ -968,7 +1253,14 @@ const server = http.createServer(async (req, res) => {
         case 'farm': { // ตั้งจุดฟาร์ม (area ว่าง = ลบ)
           const farm = { ...CONFIG.farm };
           if (!body.area) delete farm[n];
-          else if (!(farm[n] = cleanFarm(body))) return sendJson(res, 400, { ok: false, error: 'แผนที่หรือพิกัดไม่ถูกต้อง (x,y ต้องเป็น 0–' + (MAP_PX / 32 - 1) + ')' });
+          else {
+            const m = ((await getMaps(n)) || []).find((x) => x.id === body.area);
+            if (!m) return sendJson(res, 400, { ok: false, error: 'ไม่รู้จักแผนที่นี้ (เปิดจอที่ใช้โค้ดล่าสุดอย่างน้อย 1 จอ)' });
+            farm[n] = cleanFarm(body);
+            if (!farm[n] || (hasXY(farm[n]) && (farm[n].x >= m.w / 32 || farm[n].y >= m.h / 32))) {
+              return sendJson(res, 400, { ok: false, error: 'พิกัดต้องเป็น x 0–' + (Math.ceil(m.w / 32) - 1) + ', y 0–' + (Math.ceil(m.h / 32) - 1) });
+            }
+          }
           updateConfig({ farm });
           return sendJson(res, 200, { ok: true, farm: farm[n] || null });
         }
@@ -978,6 +1270,30 @@ const server = http.createServer(async (req, res) => {
           if (!await callInstance(n, 'GET', '/state')) return sendJson(res, 400, { ok: false, error: 'จอนี้ไม่ได้เปิดอยู่' });
           farmTried[n] = Date.now();
           startFarm(n, 'กดเอง');
+          return sendJson(res, 200, { ok: true });
+        case 'dungeon': { // ตั้งค่าดันเจี้ยน (body ว่าง/null = ลบ)
+          const dungeon = { ...CONFIG.dungeon };
+          // ตั้งเวลาที่เลยมาแล้วของวันนี้ = เริ่มพรุ่งนี้ (ไม่งั้นบันทึก 01:00 ตอนค่ำแล้วเริ่มลงทันที)
+          const nowHm = new Date(Date.now() + 7 * 3600e3).toISOString().slice(11, 16);
+          const v = body && body.mode ? cleanDungeon({ ...body, ran: typeof body.time === 'string' && body.time && body.time <= nowHm ? thaiDay() : (dungeon[n] || {}).ran }) : null;
+          if (!v) delete dungeon[n];
+          else {
+            const known = await getDungeons(n);
+            const ids = known ? new Set(known.tiers.flatMap((t) => t.maps.map((m) => m.id))) : null;
+            if (ids && Object.values(v.tiers).some((id) => !ids.has(id))) return sendJson(res, 400, { ok: false, error: 'ไม่รู้จักระดับที่เลือก' });
+            dungeon[n] = v;
+          }
+          updateConfig({ dungeon });
+          return sendJson(res, 200, { ok: true, dungeon: dungeon[n] || null });
+        }
+        case 'dungeongo': // เริ่มลงดันเดี๋ยวนี้ (ทำเบื้องหลัง ผลดูใน /status dungeonLast)
+          if (!CONFIG.dungeon[n]) return sendJson(res, 400, { ok: false, error: 'ยังไม่ได้ตั้งค่าดันเจี้ยน' });
+          if (dgRuns[n]) return sendJson(res, 400, { ok: false, error: 'กำลังลงดันอยู่แล้ว' });
+          if (!await callInstance(n, 'GET', '/state')) return sendJson(res, 400, { ok: false, error: 'จอนี้ไม่ได้เปิดอยู่' });
+          startDungeon(n, 'กดเอง');
+          return sendJson(res, 200, { ok: true });
+        case 'dungeonstop': // หยุดหลังจบรอบที่กำลังลงอยู่ (ไม่ออกกลางดัน)
+          if (dgRuns[n]) dgRuns[n].stop = true;
           return sendJson(res, 200, { ok: true });
         case 'worldboss': {
           const set = new Set(CONFIG.worldBoss);
@@ -1080,4 +1396,5 @@ server.listen(PORT, '127.0.0.1', () => {
   setInterval(autoAfkTick, 5000);
   setInterval(worldBossTick, 5000);
   setInterval(farmTick, 5000);
+  setInterval(dungeonTick, 15000);
 });

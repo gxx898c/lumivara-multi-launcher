@@ -151,26 +151,59 @@
       </span>
       <button class="more-btn" title="คำสั่งอื่น ๆ ของจอนี้" aria-label="คำสั่งอื่น ๆ" aria-haspopup="menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg></button>
       <div class="menu" popover role="menu">
-        <button data-act="pip" title="สลับ PiP / จอปกติ (Ctrl+Shift+P)">PiP</button>
-        <button data-act="fullscreen" title="สลับเต็มหน้าจอ (F11)">เต็มจอ</button>
-        <button data-act="mute" title="ปิด/เปิดเสียงจอนี้">ปิดเสียง</button>
-        <button data-act="refresh" title="รีเฟรชหน้าเกม ไม่ล้างข้อมูลเข้าสู่ระบบ (F5)">รีเฟรช</button>
-        <hr>
+        <div class="menu-h">คุมหน้าต่าง</div>
+        <div class="menu-grid">
+          <button data-act="pip" title="สลับ PiP / จอปกติ (Ctrl+Shift+P)">PiP</button>
+          <button data-act="fullscreen" title="สลับเต็มหน้าจอ (F11)">เต็มจอ</button>
+          <button data-act="mute" title="ปิด/เปิดเสียงจอนี้">ปิดเสียง</button>
+          <button data-act="refresh" title="รีเฟรชหน้าเกม ไม่ล้างข้อมูลเข้าสู่ระบบ (F5)">รีเฟรช</button>
+        </div>
+        <div class="menu-h">อัตโนมัติ</div>
         <label title="เปิดจอนี้ให้เองเมื่อเปิด launcher"><input type="checkbox" class="auto-cb"> เปิดเองตอนเปิด launcher</label>
         <label title="เมื่อ World Boss เปิด ให้กดเข้ามิติเอง (ต้อง Lv.81+) และเปิด Auto Play ถ้าหยุดอยู่ — จบรอบเกมส่งกลับที่เดิมเอง"><input type="checkbox" class="wb-cb"> เข้า World Boss เอง</label>
-        <hr>
-        <div class="farm" title="เลือกแผนที่และพิกัด (ตัวเลขใต้มินิแมปของเกม) ให้ตัวละครเดินทางไป เดินไปที่จุด แล้วเริ่ม Auto Play ที่นั่น">
-          <span class="farm-h">จุดฟาร์ม</span>
+        <div class="menu-h">จุดฟาร์ม</div>
+        <div class="farm" title="เลือกแผนที่และพิกัด (ตัวเลขใต้มินิแมปของเกม) ให้ตัวละครเดินทางไป เดินไปที่จุด แล้วเริ่ม Auto Play ที่นั่น — ไม่กรอก x,y = เริ่ม Auto Play ตรงที่เข้าแผนที่เลย">
           <select class="farm-map" aria-label="แผนที่ฟาร์ม"><option value="">— ไม่ตั้ง —</option></select>
-          <span class="farm-xy">x <input type="number" class="farm-x" min="0" max="95" aria-label="พิกัด x"> y <input type="number" class="farm-y" min="0" max="95" aria-label="พิกัด y"></span>
+          <span class="farm-xy">x <input type="number" class="farm-x" min="0" placeholder="ไม่ระบุ" aria-label="พิกัด x (ไม่ระบุ = เริ่มฟาร์มตรงที่เข้าแผนที่)"> y <input type="number" class="farm-y" min="0" placeholder="ไม่ระบุ" aria-label="พิกัด y (ไม่ระบุ = เริ่มฟาร์มตรงที่เข้าแผนที่)"></span>
         </div>
         <label title="ตาย, เกมโหลดใหม่, เดินออกห่างจากจุดเกิน 25 ช่อง หรืออยู่แผนที่อื่นตอนบอทหยุด (รวมหลังจบ World Boss) — ให้กลับไปจุดฟาร์มแล้วเริ่ม Auto Play ใหม่"><input type="checkbox" class="farm-auto"> กลับจุดฟาร์มเอง</label>
         <button class="farm-go" title="เดินทางไปจุดฟาร์มเดี๋ยวนี้ แล้วเริ่ม Auto Play ที่จุดนั้น">ไปจุดฟาร์ม</button>
+        <div class="menu-h">ดันเจี้ยน</div>
+        <button class="dg-open" title="ตั้งดันเจี้ยน ระดับ จำนวนรอบ/Daily และเวลาเริ่ม แล้วสั่งลงดันอัตโนมัติ">ตั้งค่าดันเจี้ยน…</button>
+        <div class="menu-h">ข้อมูล</div>
         <button class="backup-btn" title="คัดลอกข้อมูลจอนี้ไปโฟลเดอร์ backups (ต้องปิดจอก่อน)">สำรองข้อมูล</button>
         <button class="remove-btn" title="เอาจอนี้ออกจากหน้านี้ (ต้องปิดจอก่อน) — โฟลเดอร์ข้อมูลยังอยู่ กด + เพิ่มจอ เพื่อเอากลับมา">ลบจอ</button>
       </div>
     </div>
   </template>
+
+  <!-- หน้าต่างตั้งค่าดันเจี้ยนของจอหนึ่ง (เปิดจากเมนู ⋮ → ตั้งค่าดันเจี้ยน…) ใช้ร่วมกันทุกจอ -->
+  <dialog id="dgDialog" class="dg-dialog" aria-labelledby="dgTitle">
+    <form method="dialog">
+      <h3 id="dgTitle">ดันเจี้ยน</h3>
+      <fieldset>
+        <legend>ลงอะไร</legend>
+        <label><input type="radio" name="dgMode" value="count" checked> ลงดันเดียว
+          <select id="dgKind" aria-label="ดันเจี้ยน"></select>
+          <input type="number" id="dgCount" min="1" max="10" value="1" aria-label="จำนวนรอบ"> รอบ</label>
+        <label title="ลงทุกดันในรายการ ดันละ 1 รอบ"><input type="radio" name="dgMode" value="daily"> Daily — ทุกดัน ดันละ 1 รอบ</label>
+      </fieldset>
+      <fieldset>
+        <legend>ระดับของแต่ละดัน</legend>
+        <div id="dgTiers" class="dg-tiers"></div>
+      </fieldset>
+      <label class="dg-time">เริ่มเองทุกวันเวลา <input type="time" id="dgTime"> <small>(เวลาไทย · เว้นว่าง = กดเริ่มเอง)</small></label>
+      <p class="dg-note">ใช้ Dungeon Ticket รอบละ 1 ใบ — ตั๋วหมดจะกดซื้อในเกมให้ (ใบละ 5,000 Silver) · เกมให้ลงดันละ 10 รอบต่อวัน · ถ้าจอนี้ตั้งเข้า World Boss ไว้ จะรอบอสจบก่อน</p>
+      <p id="dgStatus" class="dg-status"></p>
+      <div class="dg-btns">
+        <button type="button" id="dgSave" class="primary">บันทึก</button>
+        <button type="button" id="dgGo">บันทึกแล้วเริ่มลงเลย</button>
+        <button type="button" id="dgStop">หยุดหลังจบรอบนี้</button>
+        <button type="button" id="dgClear">ลบการตั้งค่า</button>
+        <button value="close">ปิด</button>
+      </div>
+    </form>
+  </dialog>
 
   <script src="/app.js"></script>
 </body>

@@ -181,23 +181,25 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; c
 .row .more-btn:hover, .row .more-btn.on { color: var(--text); background: var(--panel-2); border-color: var(--line); }
 .menu {
   position: fixed; inset: auto; margin: 0; width: 240px; /* width ต้องตรงกับ MENU_W ใน app.js */
-  padding: 6px; flex-direction: column; gap: 2px;
-  color: var(--text); background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 10px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  padding: 6px; flex-direction: column; gap: 2px; overflow-y: auto; overscroll-behavior: contain;
+  color: var(--text); background: #2d3441; border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 10px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 14px 36px rgba(0, 0, 0, 0.75);
 }
+.menu-h { padding: 6px 10px 2px; font-size: 13px; font-weight: 600; color: var(--accent-2); }
+.menu-h:not(:first-child) { margin-top: 4px; border-top: 1px solid var(--line-2); padding-top: 8px; }
+.menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
 .menu:popover-open { display: flex; }
 .menu button, .menu label { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 6px 10px; font-size: 15px; text-align: left; justify-content: flex-start; background: transparent; border: 1px solid transparent; border-radius: 7px; }
 .menu label { color: var(--text); cursor: pointer; }
-.menu button:hover:not(:disabled), .menu label:hover { background: var(--panel); }
+.menu button:hover:not(:disabled), .menu label:hover { background: rgba(255, 255, 255, 0.1); }
 .menu button:disabled { color: var(--dim); }
 .menu button.on { color: #bbf7d0; }
 .menu button.on::after { content: "✓"; margin-left: auto; }
 .menu .remove-btn { color: #fca5a5; }
 .menu .farm { display: flex; flex-direction: column; gap: 6px; padding: 4px 10px; font-size: 15px; }
-.menu .farm-h { color: var(--dim); }
 .menu .farm select { width: 100%; }
 .menu .farm-xy { display: flex; align-items: center; gap: 6px; }
-.menu .farm-xy input { width: 64px; }
+.menu .farm-xy input { width: 84px; }
 .menu hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
 .stats { width: 190px; font: 14px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stats .warn { color: var(--warn); }
@@ -319,3 +321,19 @@ body.loading { opacity: 0; }
 .eco-items .q { color: var(--dim); }
 .eco-items .s { text-align: right; color: #fbbf24; }
 
+
+/* ---------- หน้าต่างตั้งค่าดันเจี้ยน ---------- */
+.dg-dialog { width: min(560px, 94vw); padding: 18px 20px; color: var(--text); background: #2d3441; border: 1px solid var(--line-2); border-radius: var(--radius); box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6); }
+.dg-dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+.dg-dialog h3 { margin: 0 0 10px; font-size: 18px; }
+.dg-dialog fieldset { margin: 0 0 12px; padding: 8px 12px 10px; border: 1px solid var(--line-2); border-radius: var(--radius-sm); display: flex; flex-direction: column; gap: 8px; }
+.dg-dialog legend { padding: 0 6px; color: var(--accent-2); font-weight: 600; font-size: 14px; }
+.dg-dialog label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dg-dialog #dgCount { width: 64px; }
+.dg-tiers label { justify-content: space-between; }
+.dg-tiers select { width: 300px; max-width: 100%; }
+.dg-time input { padding: 4px 8px; color: var(--text); background: var(--inset); border: 1px solid var(--line-2); border-radius: 7px; color-scheme: dark; }
+.dg-note, .dg-time small { color: var(--muted); font-size: 13px; }
+.dg-status { min-height: 1.5em; margin: 6px 0; font-size: 14px; }
+.dg-status.warn { color: var(--warn); }
+.dg-btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }

@@ -26,16 +26,17 @@
   const newEcon = () => ({ since: 0, kills: 0, baseExp: 0, jobExp: 0, loot: {} });
   d.econ = newEcon();
   let items = null, itemsTry = 0;
-  // ตารางไอเท็มอยู่ในโมดูล /assets/skins-*.js ที่เกมโหลดแล้ว — import URL เดิมได้ instance เดิม (ไม่รันซ้ำ, อ่านอย่างเดียว)
+  // ตารางไอเท็มอยู่ในโมดูลที่เกมโหลดแล้ว — import URL เดิมได้ instance เดิม (ไม่รันซ้ำ, อ่านอย่างเดียว)
+  // เดิม /assets/skins-*.js, ตั้งแต่ 2026-12-19 ย้ายไป /assets/items-*.js จึงลองทุกโมดูลสองชื่อนี้
   // ชื่อ export ถูกย่อและเปลี่ยนทุก deploy จึงหาเอาจาก object ที่มี potion.kind === "usable"
   function loadItems() {
     if (items || Date.now() - itemsTry < 30000) return;
     itemsTry = Date.now();
-    const el = document.querySelector('link[href*="/assets/skins-"],script[src*="/assets/skins-"]');
-    if (!el) return;
-    import(el.href || el.src).then((m) => {
-      for (const v of Object.values(m)) if (v && typeof v === 'object' && v.potion && v.potion.kind === 'usable') { items = v; return; }
-    }).catch(() => {});
+    for (const el of document.querySelectorAll('link[href*="/assets/items-"],script[src*="/assets/items-"],link[href*="/assets/skins-"],script[src*="/assets/skins-"]')) {
+      import(el.href || el.src).then((m) => {
+        for (const v of Object.values(m)) if (!items && v && typeof v === 'object' && v.potion && v.potion.kind === 'usable') { items = v; return; }
+      }).catch(() => {});
+    }
   }
   function econMark() { if (!d.econ.since) d.econ.since = Date.now(); }
   d.econView = () => {
@@ -115,10 +116,18 @@
   // จำนวนคนออนไลน์ทั้งเซิร์ฟ (ตัวเลข 👥 บนมินิแมปของเกม) — snapshot ส่ง online มาเฉพาะตอนค่าเปลี่ยน จึงจำค่าล่าสุดไว้
   d.online = null;
   function onMessage(shapes, ev) {
-    if (typeof ev.data !== 'string' || ev.data.indexOf('"events"') < 0 && ev.data.indexOf('"online"') < 0) return;
+    if (typeof ev.data !== 'string' || ev.data.indexOf('"events"') < 0 && ev.data.indexOf('"online"') < 0 && ev.data.indexOf('"self"') < 0) return;
     const msg = JSON.parse(ev.data);
     if (typeof msg.online === 'number') d.online = msg.online;
-    if (msg.self && typeof msg.self.area === 'string') d.area = msg.self.area; // แผนที่ปัจจุบัน ("breach" = มิติ World Boss)
+    // snapshot.self ส่งมาเฉพาะค่าที่เปลี่ยน (เช่นเดินอยู่ถึงมี x,y) จึงอัปเดตทีละค่าที่มีมา
+    const me = msg.self;
+    if (me) {
+      if (typeof me.area === 'string') d.area = me.area; // แผนที่ปัจจุบัน ("breach" = มิติ World Boss)
+      // ตำแหน่งตัวละคร (px) ไว้คำนวณจุดคลิกบนฉาก และสถานะดันเจี้ยน (เวลาที่เหลือ, หีบ) — ออกจากดันแล้วล้างทิ้ง
+      if (typeof me.x === 'number' && typeof me.y === 'number') d.self = [me.x, me.y];
+      if ('depths' in me) d.depths = me.depths ? { ...(d.depths || {}), ...me.depths } : null; // ส่งมาบางส่วนได้ จึงรวมกับค่าเดิม
+      if (typeof me.area === 'string' && !/^(depths|reef|grotto|wyrmcoil)$/.test(me.area)) d.depths = null;
+    }
     for (const [id, ...fields] of msg.es || []) { shapes[id] = fields; d.shapes[id] = fields; }
     const fxPts = new Map(); // "x,y" → ชนิดการ์ด จาก cardFx ของเราในชุดนี้
     let combo = '';            // ที่มาของ hit ล่าสุดของเราที่จุดคอมโบธาตุ (ให้ blast ที่ตามมาอ้างถึง)

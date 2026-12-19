@@ -18,7 +18,7 @@ const FPS_CHOICES = [0, 20, 10, 5]; // 0 = ไม่จำกัด (เหม�
 let hiddenFps = FPS_CHOICES.includes(Number(arg('hidden-fps'))) ? Number(arg('hidden-fps')) : 0;
 // เวอร์ชันโค้ดหน้าต่างเกม — เพิ่มทุกครั้งที่เพิ่ม/เปลี่ยนคำสั่ง ให้ตรงกับ CLIENT_VERSION ใน server.js
 // launcher ใช้เทียบว่าจอที่เปิดอยู่ต้องปิด-เปิดใหม่เพื่อใช้โค้ดใหม่หรือไม่
-const CLIENT_VERSION = 17;
+const CLIENT_VERSION = 19;
 // ชื่อบนแถบหน้าต่าง/taskbar = ชื่อจอ + เวอร์ชัน (launcher ที่เปิดหน้าต่างนี้ ส่งมาทาง --lv-launcher-version) ไว้เทียบเวลามีปัญหา
 // เช่น "Main — Launcher v1.1.0 · build a7de5d4 · client v5" · แถบ PiP ใช้แค่ชื่อจอ (พื้นที่เล็ก)
 const launcherVersion = arg('launcher-version').replace(/[\x00-\x1f\x7f]/g, '').slice(0, 80);
@@ -40,7 +40,8 @@ let recoveries = 0, recovering = false, retryTimer, lastPong = Date.now();
 // bot = ข้อความ #bot-status ("Running"/"Stopped") · saver = อยู่หน้าประหยัดพลังงาน (#battery-saver แสดงอยู่)
 // wb = World Boss เปิดอยู่ (เกมใส่คลาส world-boss-alive ให้ปุ่ม #world-boss-button เอง ตามข้อมูล /api/world-boss)
 // area = แผนที่ปัจจุบันจาก snapshot.self.area ("breach" = มิติ World Boss)
-let loads = 0, botText = null, inSaver = false, onlineCount = null, wbAlive = false, area = null, pos = null, dead = false;
+// dg = สถานะดันเจี้ยนตอนอยู่ข้างใน (จาก snapshot.self.depths ที่ damage-meter.js เก็บไว้) { ends วินาทีที่เหลือ, me: [x, y] ตัวละคร px, chests: [{room, tier, x, y, opened, locked, short}] }
+let loads = 0, botText = null, inSaver = false, onlineCount = null, wbAlive = false, area = null, pos = null, dead = false, dg = null;
 // หมายเหตุ: ห้ามใช้ offsetParent ตรวจว่าแสดงอยู่ — องค์ประกอบ position:fixed (เช่น #battery-saver ที่คลุมทั้งจอ) มี offsetParent เป็น null เสมอ
 const GAME_PROBE = `(() => { const s = document.getElementById('bot-status'), b = document.getElementById('battery-saver');
   const shown = (e) => { if (!e) return false; const r = e.getBoundingClientRect(), c = getComputedStyle(e);
@@ -48,7 +49,8 @@ const GAME_PROBE = `(() => { const s = document.getElementById('bot-status'), b 
   const w = document.getElementById('world-boss-button'), d = window.__lvDmg;
   const c = document.querySelector('#minimap-position .minimap-coords'), m = c && c.textContent.match(/(\\d+)\\s*,\\s*(\\d+)/);
   return [s ? s.textContent.trim() : null, shown(b), d ? d.online : null, !!w && w.classList.contains('world-boss-alive'), d && d.area || null,
-    m ? [+m[1], +m[2]] : null, shown(document.getElementById('revive-button'))]; })()`;
+    m ? [+m[1], +m[2]] : null, shown(document.getElementById('revive-button')),
+    d && d.depths ? { ends: d.depths.ends, me: d.self, chests: (d.depths.chests || []).map((c) => ({ room: c.room, tier: c.tier, x: c.x, y: c.y, opened: !!c.opened, locked: !!c.locked, short: c.short || 0 })) } : null]; })()`;
 const popups = new Set();
 const allWindows = () => [normalWindow, pipWindow, ...popups].filter((w) => w && !w.isDestroyed());
 const allContents = () => [gameView?.webContents, pipBar?.webContents, ...Array.from(popups, (w) => w.webContents)].filter((c) => c && !c.isDestroyed());
@@ -63,7 +65,7 @@ function metrics() {
 function state() {
   return {
     ver: CLIENT_VERSION, title, hidden, muted: userMuted, pip: !!pipWindow, recoveries, recovering,
-    loads, bot: botText ? botText.toLowerCase() : null, saver: inSaver, online: onlineCount, wb: wbAlive, area, pos, dead,
+    loads, bot: botText ? botText.toLowerCase() : null, saver: inSaver, online: onlineCount, wb: wbAlive, area, pos, dead, dg,
     fullscreen: !!normalWindow && !normalWindow.isDestroyed() && normalWindow.isFullScreen(),
     ...metrics(),
   };
@@ -326,7 +328,7 @@ function watchHealth(wc) {
       wc.forcefullyCrashRenderer(); // → render-process-gone → recover()
       return;
     }
-    wc.executeJavaScript(GAME_PROBE).then(([bot, saver, online, wb, ar, p, dd]) => { lastPong = Date.now(); botText = bot; inSaver = saver; onlineCount = online; wbAlive = wb; area = ar; pos = p; dead = dd; }, () => {});
+    wc.executeJavaScript(GAME_PROBE).then(([bot, saver, online, wb, ar, p, dd, g]) => { lastPong = Date.now(); botText = bot; inSaver = saver; onlineCount = online; wbAlive = wb; area = ar; pos = p; dead = dd; dg = g; }, () => {});
   }, 5000);
 }
 
@@ -393,9 +395,17 @@ const ELEMENT_ALIASES = {
   'wbw-enter': '#world-boss-status button[data-wbw-go="enter"]',
   'minimap-coords': '#minimap-position .minimap-coords', // พิกัดตัวละคร "x,y" (ช่องละ 32 px) ใต้มินิแมป
   'wm-zoom-out': '#world-window [data-wm-zoom="out"]', // ปุ่มซูมออกของ World Map (ซูมเข้าแล้วแผนที่ไกล ๆ อยู่นอกกรอบ)
+  // ดันเจี้ยน (v19): ปุ่มเปิดหน้าต่างบนแถบเครื่องมือ, แท็บ "เลือกระดับ", กลุ่มระดับง่าย/ปกติ, ปุ่ม 🚪 ออกบนแถบเวลาในดัน
+  'dungeon-toggle': '[data-toggle="dungeon-window"]',
+  'dtab-tier': '#dungeon-window [data-tab="tier"]',
+  'dgroup-easy': '#dungeon-window .dungeon-tier-group[data-group="easy"]',
+  'dgroup-hard': '#dungeon-window .dungeon-tier-group[data-group="hard"]',
+  'dg-leave': '#depths-hud .dbar-leave',
 };
 // area-<id> = แผนที่ในหน้าต่าง World Map ของเกม เช่น area-lunar = Shattered Moon
-const aliasOf = (id) => ELEMENT_ALIASES[id] || (/^area-\w+$/.test(id) ? `.world-node[data-area="${id.slice(5)}"]` : null);
+// dkind-<id> = แท็บดันเจี้ยน (depths/reef/grotto/wyrmcoil) · dsrc-<id> = แผนที่ (ระดับ) ในแท็บเลือกระดับ
+const aliasOf = (id) => ELEMENT_ALIASES[id] || (/^area-\w+$/.test(id) ? `.world-node[data-area="${id.slice(5)}"]`
+  : /^dkind-\w+$/.test(id) ? `#dungeon-window [data-kind="${id.slice(6)}"]` : /^dsrc-\w+$/.test(id) ? `#dungeon-window [data-source="${id.slice(5)}"]` : null);
 // scroll = เลื่อนองค์ประกอบเข้ามาในกรอบก่อนวัด (ปุ่มในแผงที่เลื่อนได้ เช่น Bot Settings) — เลื่อนการแสดงผลเท่านั้น ไม่แก้ค่าในเกม
 async function findElement(id, scroll) {
   if (!/^[\w-]{1,64}$/.test(id || '')) throw new Error('invalid element id');
@@ -412,6 +422,61 @@ async function findElement(id, scroll) {
       && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
     return { found: true, visible, disabled: !!el.disabled, checked: el.checked === true, text: el.textContent.trim().slice(0, 100), x: r.left + r.width / 2, y: r.top + r.height / 2 };
   })()`);
+}
+
+// รายการแผนที่ที่เดินทางไปได้จากหน้าต่าง World Map ของเกม (อ่านอย่างเดียว) ตามลำดับในหน้าต่างนั้น
+// ข้อมูลแผนที่ (ชื่อ, ชื่อไทย · เลเวล, ขนาด px) อยู่ในโมดูลที่เกมโหลดแล้ว (import ซ้ำได้ instance เดิม) — เดิม /assets/skins-*.js,
+// ตั้งแต่ 2026-12-19 ย้ายไป /assets/items-*.js จึงลองทุกโมดูลสองชื่อนี้ · ชื่อ export ถูกย่อ จึงหาจาก object ที่มี field.width และ field.portals
+async function listMaps() {
+  const wc = gameView?.webContents;
+  if (!wc || wc.isDestroyed()) throw new Error('เกมยังไม่พร้อม');
+  return wc.executeJavaScript(`(async () => {
+    let t = null;
+    for (const el of document.querySelectorAll('link[href*="/assets/items-"],script[src*="/assets/items-"],link[href*="/assets/skins-"],script[src*="/assets/skins-"]')) {
+      const m = await import(el.href || el.src).catch(() => ({}));
+      t = Object.values(m).find((v) => v && typeof v === 'object' && v.field && v.field.width && Array.isArray(v.field.portals));
+      if (t) break;
+    }
+    if (!t) return { ok: false, error: 'ไม่เจอตารางแผนที่ในข้อมูลเกม' };
+    const ids = [...new Set(Array.from(document.querySelectorAll('.world-node[data-area]'), (e) => e.dataset.area))];
+    return { ok: true, maps: ids.filter((id) => t[id] && t[id].width).map((id) => ({ id, name: String(t[id].name || id), sub: String(t[id].subtitle || ''), w: t[id].width, h: t[id].height })) };
+  })()`);
+}
+
+// รายการดันเจี้ยนและระดับจากหน้าต่าง Dungeons ของเกม (อ่านอย่างเดียว · HTML ของรายการระดับสร้างไว้ตั้งแต่โหลดเกม ใช้ร่วมกันทุกดัน)
+// kinds: [{id, name}] · tiers: [{group: easy|hard, lo, hi (เลเวลแมพ), maps: [{id, name}]}]
+async function listDungeons() {
+  const wc = gameView?.webContents;
+  if (!wc || wc.isDestroyed()) throw new Error('เกมยังไม่พร้อม');
+  return wc.executeJavaScript(`(() => {
+    const w = document.getElementById('dungeon-window');
+    if (!w) return { ok: false, error: 'หน้าเกมไม่มีหน้าต่าง Dungeons' };
+    const kinds = Array.from(w.querySelectorAll('[data-kind]'), (e) => ({ id: e.dataset.kind, name: (e.querySelector('b') || e).textContent.trim() }));
+    const tiers = Array.from(w.querySelectorAll('.dungeon-band'), (b) => {
+      const m = ((b.querySelector('.dungeon-band-head small') || b).textContent).match(/Lv\\.(\\d+)\\D+(\\d+)/); // "แมพ Lv.51–60"
+      return { group: b.dataset.group, lo: m ? +m[1] : null, hi: m ? +m[2] : null,
+        maps: Array.from(b.querySelectorAll('[data-source]'), (e) => ({ id: e.dataset.source, name: (e.querySelector('b') || e).textContent.trim() })) };
+    });
+    return { ok: true, kinds, tiers };
+  })()`);
+}
+
+// คลิกบนฉากเกมที่พิกัดโลก x,y (px ของแผนที่ เช่นตำแหน่งหีบในดันเจี้ยน) — ใช้ "คลิกที่หีบ" ของเกม (ไกลเกิน = เดินไปหา, ใกล้ = เปิดหน้าต่างหีบ)
+// กล้องเกมล็อกตามตัวละคร: ตำแหน่งบนจอ = กลาง canvas + (จุด − ตัวละคร) × (ความกว้าง CSS ÷ ความกว้างพิกเซลของ canvas)
+// ponytail: สมมติกล้องซูม 1 (ค่าปกติของเกม วัดบนจอ 10 สองขนาดหน้าต่างแล้วตรง) — ถ้าเกมเปลี่ยนการซูม ต้องวัดใหม่
+async function clickWorld(params) {
+  const x = Number(params.get('x')), y = Number(params.get('y'));
+  if (![x, y].every((v) => Number.isFinite(v) && Math.abs(v) <= 100000)) throw new Error('invalid point');
+  const wc = gameView?.webContents;
+  if (!wc || wc.isDestroyed()) throw new Error('เกมยังไม่พร้อม');
+  const p = await wc.executeJavaScript(`((X, Y) => {
+    const d = window.__lvDmg, c = Array.from(document.querySelectorAll('canvas')).sort((a, b) => b.width * b.height - a.width * a.height)[0];
+    if (!d || !d.self || !c || !c.width) return { error: 'ยังไม่รู้ตำแหน่งตัวละคร' };
+    const r = c.getBoundingClientRect(), k = r.width / c.width;
+    return { x: r.left + r.width / 2 + (X - d.self[0]) * k, y: r.top + r.height / 2 + (Y - d.self[1]) * k };
+  })(${x}, ${y})`);
+  if (p.error) throw new Error(p.error);
+  await clickAt(new URLSearchParams({ x: p.x, y: p.y }));
 }
 
 async function clickAt(params) {
@@ -537,7 +602,7 @@ function registerGlobalHide() {
 const actions = {
   pip: togglePiP, fullscreen: toggleFullscreen, refresh, mute: toggleMute, muteSet: setMute, focus,
   hide: () => setHidden(true), show: focus, toggleHide: toggleHidden, quit: () => app.quit(), tile,
-  title: setTitle, fps: setFps, key: pressKey, click: clickAt, dmgReset: resetDamage, saverExit, walkTo,
+  title: setTitle, fps: setFps, key: pressKey, click: clickAt, dmgReset: resetDamage, saverExit, walkTo, clickWorld,
 };
 
 function startControlServer() {
@@ -557,6 +622,8 @@ function startControlServer() {
         return send(500, { ok: false, error: String(err.message || err) });
       }
     }
+    if (req.method === 'GET' && req.url === '/dungeons') return send(200, await listDungeons().catch((err) => ({ ok: false, error: String(err.message || err) })));
+    if (req.method === 'GET' && req.url === '/maps') return send(200, await listMaps().catch((err) => ({ ok: false, error: String(err.message || err) })));
     if (req.method === 'GET' && /^\/element(\?|$)/.test(req.url)) {
       try {
         const q = new URL(req.url, 'http://127.0.0.1').searchParams;
