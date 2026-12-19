@@ -18,7 +18,7 @@ const FPS_CHOICES = [0, 20, 10, 5]; // 0 = ไม่จำกัด (เหม�
 let hiddenFps = FPS_CHOICES.includes(Number(arg('hidden-fps'))) ? Number(arg('hidden-fps')) : 0;
 // เวอร์ชันโค้ดหน้าต่างเกม — เพิ่มทุกครั้งที่เพิ่ม/เปลี่ยนคำสั่ง ให้ตรงกับ CLIENT_VERSION ใน server.js
 // launcher ใช้เทียบว่าจอที่เปิดอยู่ต้องปิด-เปิดใหม่เพื่อใช้โค้ดใหม่หรือไม่
-const CLIENT_VERSION = 20;
+const CLIENT_VERSION = 21;
 // ชื่อบนแถบหน้าต่าง/taskbar = ชื่อจอ + เวอร์ชัน (launcher ที่เปิดหน้าต่างนี้ ส่งมาทาง --lv-launcher-version) ไว้เทียบเวลามีปัญหา
 // เช่น "Main — Launcher v1.1.0 · build a7de5d4 · client v5" · แถบ PiP ใช้แค่ชื่อจอ (พื้นที่เล็ก)
 const launcherVersion = arg('launcher-version').replace(/[\x00-\x1f\x7f]/g, '').slice(0, 80);
@@ -435,7 +435,9 @@ async function listMaps() {
   return wc.executeJavaScript(`(async () => {
     let t = null;
     for (const el of document.querySelectorAll('link[href*="/assets/items-"],script[src*="/assets/items-"],link[href*="/assets/skins-"],script[src*="/assets/skins-"]')) {
-      const m = await import(el.href || el.src).catch(() => ({}));
+      const url = el.href || el.src;
+      if (!performance.getEntriesByName(url).length) continue; // ใช้เฉพาะไฟล์ที่หน้าโหลดไว้แล้ว ไม่ดึงจาก server ใหม่
+      const m = await import(url).catch(() => ({}));
       t = Object.values(m).find((v) => v && typeof v === 'object' && v.field && v.field.width && Array.isArray(v.field.portals));
       if (t) break;
     }

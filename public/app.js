@@ -1009,3 +1009,17 @@ $('notiPop').addEventListener('toggle', (e) => {
 });
 $('notiClear').addEventListener('click', () => { notis = []; notiUnread = 0; lsSet('lumivaraNoti', '[]'); lsSet('lumivaraNotiUnread', '0'); renderNoti(); });
 renderNoti();
+
+// --- เมนู ☰ (ขวาบน): ตั้งค่า / คีย์ลัด เปิดเป็น dialog (Esc ปิด) ---
+$('mainMenu').addEventListener('beforetoggle', (e) => {
+  if (e.newState !== 'open') return;
+  const r = $('menuBtn').getBoundingClientRect();
+  $('mainMenu').style.top = r.bottom + 6 + 'px';
+  $('mainMenu').style.right = Math.max(8, innerWidth - r.right) + 'px';
+});
+$('mainMenu').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-open]');
+  if (!b) return;
+  $('mainMenu').hidePopover();
+  $(b.dataset.open).showModal();
+});

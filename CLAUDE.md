@@ -8,6 +8,7 @@ It is also a **complete rebuild spec**: given only this file and `docs/`, a Wind
 
 1. **Running the game: only use screens 10 and 11.** Screen 10 is `testing_01` (`saved\Instance10`, control port 4410) and screen 11 is `testing_02` (`saved\Instance11`, control port 4411). They are the only screens to open, close, reopen, send keys to, or otherwise drive while testing. Never open, close or send anything to the other screens (1–9, 12 "Main", …); they hold the user's real guest characters and may be in the middle of play. Don't use scratch `--user-data-dir` profiles to run the game either; use these two screens.
 2. **Don't push to GitHub by default.** Never `git push`, create or edit releases, or change anything on GitHub unless the user explicitly asks for it in that request. Committing locally is fine only when the user asks for a commit.
+3. **Never call the game server's API without asking first.** No code in the launcher, client or injected scripts may send its own requests to `lumivaraonline.com` (`fetch`/XHR to `/api/...`, polling, and so on). Ask the user every time. Allowed: reading the page/DOM, reading messages the game already receives (damage meter), and clicking/pressing keys in the game UI like a player. (A 5-minute `/api/world-boss/mine` poll was added and then removed on 2026-12-19 for this reason.)
 
 ## What this is
 

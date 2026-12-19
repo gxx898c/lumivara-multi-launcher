@@ -26,7 +26,12 @@
       <span class="online" title="จำนวนผู้เล่นออนไลน์ทั้งเซิร์ฟ (จากจอที่เปิดอยู่)"><i class="dot"></i>ออนไลน์ <b id="kpiOnline">–</b> คน</span>
       <a href="https://www.lumivaraonline.com/wiki/" target="_blank" rel="noopener noreferrer" title="เปิด Wiki ทางการของ Lumivara Online ในแท็บใหม่"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>Wiki</a>
       <button id="notiBtn" class="noti-btn" popovertarget="notiPop" aria-label="การแจ้งเตือน" title="การแจ้งเตือน"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span id="notiBadge" class="noti-badge" hidden></span></button>
+      <button id="menuBtn" class="noti-btn" popovertarget="mainMenu" aria-haspopup="menu" aria-label="เมนู" title="เมนู"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
     </nav>
+    <div id="mainMenu" class="menu main-menu" popover role="menu">
+      <button type="button" data-open="setDialog" role="menuitem">ตั้งค่า</button>
+      <button type="button" data-open="keysDialog" role="menuitem">คีย์ลัดในหน้าต่างเกม</button>
+    </div>
     <div id="notiPop" class="noti-pop" popover>
       <div class="noti-head"><b>การแจ้งเตือน</b><button type="button" id="notiClear">ล้างทั้งหมด</button></div>
       <ol id="notiList"></ol>
@@ -67,34 +72,6 @@
       <button id="addScreen">+ เพิ่มจอ</button>
     </div>
   </div>
-
-  <details class="settings panel">
-    <summary><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>ตั้งค่า</summary>
-    <div class="settings-body">
-      <label for="cfgExePath">ตำแหน่งไฟล์ตัวเกม (LumivaraClient.exe ใน runtime — path เต็ม หรือ path เทียบกับโฟลเดอร์ launcher)</label>
-      <input type="text" id="cfgExePath">
-      <label for="cfgInstancesDir">โฟลเดอร์เก็บ Instance profiles (path เต็ม หรือ "." สำหรับโฟลเดอร์เดียวกับ launcher)</label>
-      <input type="text" id="cfgInstancesDir">
-      <button id="saveConfig">บันทึกตำแหน่งไฟล์</button>
-      <div id="cfgLog"></div>
-      <label for="cfgFps">เฟรมเรตเกมตอนซ่อนหน้าต่าง — จำกัดแล้วประหยัด CPU มาก (ไม่จำกัด = วาดเต็มรีเฟรชเรตจอแม้มองไม่เห็น) ถ้าเกมช้าหรือ AFK สะดุด ให้เพิ่มหรือกลับไปไม่จำกัด · มีผลทันที</label>
-      <select id="cfgFps"></select>
-      <label><input type="checkbox" id="cfgNotify"> แจ้งเตือนผ่านเบราว์เซอร์ เมื่อบอทหยุด / ตัวละครตาย / ตั๋วดันหมดหรือ Silver ไม่พอ / จอค้างกำลังกู้คืน / จอปิดไปเอง (ติ๊กแล้วเบราว์เซอร์จะขออนุญาต)</label>
-      <label><input type="checkbox" id="cfgSound"> เสียงเตือนสั้นๆ ตอนมีเหตุการณ์ข้างบน</label>
-      <div id="notifInfo" class="side-note"></div>
-    </div>
-  </details>
-
-  <details class="settings panel">
-    <summary><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>คีย์ลัดในหน้าต่างเกม</summary>
-    <div class="help">
-      <p><kbd>Ctrl+Shift+P</kbd> สลับ PiP / จอปกติ · <kbd>F11</kbd> หรือ <kbd>Alt+Enter</kbd> เต็มหน้าจอ · <kbd>Esc</kbd> ออกจากเต็มจอ / กลับจาก PiP</p>
-      <p><kbd>F5</kbd> รีเฟรชเกม · <kbd>F8</kbd> ซ่อนและปิดเสียงเฉพาะจอนี้</p>
-      <p><kbd>Ctrl+Shift+H</kbd> ซ่อน / เรียกกลับทุกจอ ใช้ได้แม้อยู่ในโปรแกรมอื่น</p>
-      <p>PiP: ลากแถบบนเพื่อย้าย ลากขอบหรือมุมเพื่อย่อ–ขยาย ภาพเกมย่อให้พอดีโดยไม่โหลดใหม่ · เกมเล่นต่อแม้ย่อหรือซ่อนหน้าต่าง</p>
-      <p>เกมแครช / ค้างเกิน 30 วินาที / เน็ตหลุด → จอจะโหลดเกมใหม่เอง (ดูจำนวนครั้งได้ที่ "กู้คืน")</p>
-    </div>
-  </details>
 
   </div>
 
@@ -219,6 +196,34 @@
       </div>
     </form>
   </dialog>
+
+  <dialog id="setDialog" class="info-dialog" aria-labelledby="setDialogT">
+    <div class="info-head"><h3 id="setDialogT"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>ตั้งค่า</h3><form method="dialog"><button aria-label="ปิด">ปิด</button></form></div>
+    <div class="settings-body">
+      <label for="cfgExePath">ตำแหน่งไฟล์ตัวเกม (LumivaraClient.exe ใน runtime — path เต็ม หรือ path เทียบกับโฟลเดอร์ launcher)</label>
+      <input type="text" id="cfgExePath">
+      <label for="cfgInstancesDir">โฟลเดอร์เก็บ Instance profiles (path เต็ม หรือ "." สำหรับโฟลเดอร์เดียวกับ launcher)</label>
+      <input type="text" id="cfgInstancesDir">
+      <button id="saveConfig">บันทึกตำแหน่งไฟล์</button>
+      <div id="cfgLog"></div>
+      <label for="cfgFps">เฟรมเรตเกมตอนซ่อนหน้าต่าง — จำกัดแล้วประหยัด CPU มาก (ไม่จำกัด = วาดเต็มรีเฟรชเรตจอแม้มองไม่เห็น) ถ้าเกมช้าหรือ AFK สะดุด ให้เพิ่มหรือกลับไปไม่จำกัด · มีผลทันที</label>
+      <select id="cfgFps"></select>
+      <label><input type="checkbox" id="cfgNotify"> แจ้งเตือนผ่านเบราว์เซอร์ เมื่อบอทหยุด / ตัวละครตาย / ตั๋วดันหมดหรือ Silver ไม่พอ / จอค้างกำลังกู้คืน / จอปิดไปเอง (ติ๊กแล้วเบราว์เซอร์จะขออนุญาต)</label>
+      <label><input type="checkbox" id="cfgSound"> เสียงเตือนสั้นๆ ตอนมีเหตุการณ์ข้างบน</label>
+      <div id="notifInfo" class="side-note"></div>
+    </div>
+    </dialog>
+
+  <dialog id="keysDialog" class="info-dialog" aria-labelledby="keysDialogT">
+    <div class="info-head"><h3 id="keysDialogT"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>คีย์ลัดในหน้าต่างเกม</h3><form method="dialog"><button aria-label="ปิด">ปิด</button></form></div>
+    <div class="help">
+      <p><kbd>Ctrl+Shift+P</kbd> สลับ PiP / จอปกติ · <kbd>F11</kbd> หรือ <kbd>Alt+Enter</kbd> เต็มหน้าจอ · <kbd>Esc</kbd> ออกจากเต็มจอ / กลับจาก PiP</p>
+      <p><kbd>F5</kbd> รีเฟรชเกม · <kbd>F8</kbd> ซ่อนและปิดเสียงเฉพาะจอนี้</p>
+      <p><kbd>Ctrl+Shift+H</kbd> ซ่อน / เรียกกลับทุกจอ ใช้ได้แม้อยู่ในโปรแกรมอื่น</p>
+      <p>PiP: ลากแถบบนเพื่อย้าย ลากขอบหรือมุมเพื่อย่อ–ขยาย ภาพเกมย่อให้พอดีโดยไม่โหลดใหม่ · เกมเล่นต่อแม้ย่อหรือซ่อนหน้าต่าง</p>
+      <p>เกมแครช / ค้างเกิน 30 วินาที / เน็ตหลุด → จอจะโหลดเกมใหม่เอง (ดูจำนวนครั้งได้ที่ "กู้คืน")</p>
+    </div>
+    </dialog>
 
   <script src="/app.js"></script>
 </body>

@@ -372,3 +372,13 @@ body.loading { opacity: 0; }
 .dg-status { min-height: 1.5em; margin: 6px 0; font-size: 14px; }
 .dg-status.warn, .dg-left.warn { color: var(--warn); }
 .dg-btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+
+/* เมนู ☰ + dialog ตั้งค่า/คีย์ลัด */
+.main-menu { position: fixed; inset: auto; margin: 0; width: 260px; }
+.main-menu:popover-open { display: flex; }
+.info-dialog { width: min(640px, 94vw); max-height: 88vh; padding: 14px 18px 18px; color: var(--text); background: #2d3441; border: 1px solid var(--line-2); border-radius: var(--radius); box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6); }
+.info-dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+.info-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.info-head h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 18px; }
+.info-head form { margin: 0; }
+.info-dialog .settings-body { padding-bottom: 0; }
