@@ -123,8 +123,23 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; c
 .bar-sep { align-self: stretch; width: 1px; margin: 2px 4px; background: var(--line-2); } /* คั่นกลุ่มคำสั่ง: เปิด | จัดเรียง/ซ่อน/เสียง/หยุด auto | ปิด */
 #updateAll { background: rgba(245, 158, 11, 0.15); border-color: rgba(245, 158, 11, 0.55); color: #fcd34d; }
 #updateAll:hover { background: rgba(245, 158, 11, 0.25); }
-#log { min-height: 0; font-size: 15px; color: #86efac; }
-#log:empty { display: none; }
+/* #log = ข้อความสำหรับโปรแกรมอ่านหน้าจอเท่านั้น (aria-live) — ข้อความจริงดูในกระดิ่งมุมขวาบน */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* กระดิ่งแจ้งเตือน */
+.noti-btn { position: relative; display: inline-flex; align-items: center; padding: 8px 10px; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.noti-btn:hover, .noti-btn:has(+ .noti-pop:popover-open) { border-color: var(--line-2); background: #2d3441; }
+.noti-badge { position: absolute; top: -6px; right: -6px; min-width: 20px; padding: 0 5px; font-size: 13px; font-weight: 700; line-height: 20px; text-align: center; color: #fff; background: var(--danger); border-radius: 10px; }
+.noti-pop { position: fixed; inset: auto; margin: 0; width: min(420px, calc(100vw - 16px)); max-height: min(70vh, 560px); padding: 0; overflow: hidden; color: var(--text); background: #2d3441; border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 10px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 14px 36px rgba(0, 0, 0, 0.75); }
+.noti-pop:popover-open { display: flex; flex-direction: column; }
+.noti-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 14px; border-bottom: 1px solid var(--line-2); }
+.noti-head button { min-height: 32px; padding: 4px 10px; font-size: 14px; }
+#notiList { margin: 0; padding: 4px 0; list-style: none; overflow-y: auto; overscroll-behavior: contain; }
+#notiList li { display: flex; gap: 10px; padding: 7px 14px 7px 11px; font-size: 14px; border-left: 3px solid transparent; }
+#notiList li + li { border-top: 1px solid var(--line); }
+#notiList li.imp { border-left-color: var(--warn); background: rgba(245, 158, 11, 0.1); }
+#notiList li.imp span::before { content: "⚠ "; color: var(--warn); }
+#notiList time { flex: none; color: var(--dim); font-variant-numeric: tabular-nums; }
+.noti-empty { margin: 0; padding: 18px 14px; color: var(--dim); font-size: 14px; }
 
 /* ---------- รายการจอ (การ์ดละ 1 จอ) ---------- */
 .rows { display: flex; flex-direction: column; gap: 8px; padding-bottom: 2px; }

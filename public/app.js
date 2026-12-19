@@ -10,11 +10,40 @@ const displaySelect = $('displaySelect');
 const H = { 'X-Lumivara': '1', 'Content-Type': 'application/json' };
 const get = (url) => fetch(url, { headers: H }).then((r) => r.json());
 const post = (url, body) => fetch(url, { method: 'POST', headers: H, body: JSON.stringify(body || {}) }).then((r) => r.json());
-const log = (text) => { logEl.textContent = text; };
-const fail = (err) => log('เชื่อมต่อ server ไม่ได้: ' + err);
-const rowOf = (el) => el.closest('.row');
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} };
+// log = ส่งเข้ากระดิ่งแจ้งเตือน (imp = สำคัญ: บอทหยุด/ตาย/จอปิดเอง ฯลฯ) และอ่านออกเสียงผ่าน #log (aria-live)
+const NOTI_MAX = 100;
+let notis = [], notiUnread = 0;
+try { notis = JSON.parse(lsGet('lumivaraNoti') || '[]'); notiUnread = Number(lsGet('lumivaraNotiUnread')) || 0; } catch (_) {}
+if (!Array.isArray(notis)) notis = [];
+function renderNoti() {
+  const b = $('notiBadge');
+  b.hidden = !notiUnread;
+  b.textContent = notiUnread > 99 ? '99+' : notiUnread;
+  $('notiBtn').setAttribute('aria-label', 'การแจ้งเตือน' + (notiUnread ? ' ยังไม่อ่าน ' + notiUnread : ''));
+  $('notiEmpty').hidden = !!notis.length;
+  if (!$('notiPop').matches(':popover-open')) return;
+  const ol = $('notiList');
+  ol.textContent = '';
+  for (const x of notis) {
+    const li = document.createElement('li'), t = document.createElement('time'), s = document.createElement('span');
+    li.className = x.imp ? 'imp' : '';
+    t.textContent = x.t; s.textContent = x.text;
+    li.append(t, s);
+    ol.appendChild(li);
+  }
+}
+function log(text, imp) {
+  logEl.textContent = text;
+  notis.unshift({ t: new Date().toLocaleTimeString('th-TH', { hour12: false }), text, imp: !!imp });
+  if (notis.length > NOTI_MAX) notis.length = NOTI_MAX;
+  if ($('notiPop').matches(':popover-open')) notiUnread = 0; else notiUnread++;
+  lsSet('lumivaraNoti', JSON.stringify(notis)); lsSet('lumivaraNotiUnread', String(notiUnread));
+  renderNoti();
+}
+const fail = (err) => log('เชื่อมต่อ server ไม่ได้: ' + err);
+const rowOf = (el) => el.closest('.row');
 
 // ป้าย 📁 บอกว่าจอนี้ (ชื่อจอ) ใช้โฟลเดอร์ข้อมูลไหน เช่น AFK_01 → 📁 Instance1
 function setFolder(row, dir) {
@@ -249,7 +278,7 @@ function beep() {
   } catch (_) {}
 }
 function notify(text) {
-  log('⚠ ' + text + ' (' + new Date().toLocaleTimeString('th-TH') + ')');
+  log(text, true);
   if (notif.sound) beep();
   if (notif.on && window.Notification && Notification.permission === 'granted') new Notification('Lumivara Multi-Launcher', { body: text });
 }
@@ -965,3 +994,18 @@ get('/config')
     setTimeout(liveTick, 1500);
   })
   .catch((err) => { document.body.classList.remove('loading'); fail(err); });
+
+// --- กระดิ่งแจ้งเตือน (popover ใต้ปุ่ม ชิดขวา) ---
+$('notiPop').addEventListener('beforetoggle', (e) => {
+  if (e.newState !== 'open') return;
+  const r = $('notiBtn').getBoundingClientRect();
+  $('notiPop').style.top = r.bottom + 6 + 'px';
+  $('notiPop').style.right = Math.max(8, innerWidth - r.right) + 'px';
+});
+$('notiPop').addEventListener('toggle', (e) => {
+  if (e.newState !== 'open') return;
+  notiUnread = 0; lsSet('lumivaraNotiUnread', '0'); // เปิดรายการ = อ่านแล้ว
+  renderNoti();
+});
+$('notiClear').addEventListener('click', () => { notis = []; notiUnread = 0; lsSet('lumivaraNoti', '[]'); lsSet('lumivaraNotiUnread', '0'); renderNoti(); });
+renderNoti();

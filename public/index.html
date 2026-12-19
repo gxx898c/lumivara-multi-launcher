@@ -25,7 +25,13 @@
     <nav class="links">
       <span class="online" title="จำนวนผู้เล่นออนไลน์ทั้งเซิร์ฟ (จากจอที่เปิดอยู่)"><i class="dot"></i>ออนไลน์ <b id="kpiOnline">–</b> คน</span>
       <a href="https://www.lumivaraonline.com/wiki/" target="_blank" rel="noopener noreferrer" title="เปิด Wiki ทางการของ Lumivara Online ในแท็บใหม่"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>Wiki</a>
+      <button id="notiBtn" class="noti-btn" popovertarget="notiPop" aria-label="การแจ้งเตือน" title="การแจ้งเตือน"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span id="notiBadge" class="noti-badge" hidden></span></button>
     </nav>
+    <div id="notiPop" class="noti-pop" popover>
+      <div class="noti-head"><b>การแจ้งเตือน</b><button type="button" id="notiClear">ล้างทั้งหมด</button></div>
+      <ol id="notiList"></ol>
+      <p id="notiEmpty" class="noti-empty">ยังไม่มีการแจ้งเตือน</p>
+    </div>
   </header>
 
   <main class="wrap">
@@ -53,7 +59,7 @@
     <button id="quitAll" class="danger">ปิดทุกจอ</button>
     <button id="shutdown" class="danger">ปิดโปรแกรมนี้ (launcher)</button>
   </div>
-  <div id="log" role="status"></div>
+  <div id="log" class="sr-only" role="status"></div>
 
   <div class="rows">
     <div id="rowList"></div>
