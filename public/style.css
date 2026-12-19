@@ -58,12 +58,15 @@ h1 span { color: var(--muted); font-weight: 500; }
   background: var(--panel-2); border: 1px solid var(--line);
 }
 .links a:hover { border-color: var(--line-2); background: #243052; }
+.online { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; font-size: 15px; color: var(--muted); white-space: nowrap; }
+.online b { color: var(--text); font-variant-numeric: tabular-nums; }
+.online .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 
 /* ---------- เนื้อหาหลัก ---------- */
 .wrap { max-width: 1240px; margin: 0 auto; padding: 20px 24px 40px; display: flex; flex-direction: column; gap: 14px; }
 
 /* การ์ดตัวเลขสด */
-.kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
 .kpi {
   position: relative; overflow: hidden;
   padding: 12px 16px; border-radius: var(--radius);
@@ -124,12 +127,12 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; c
 
 /* ---------- รายการจอ (การ์ดละ 1 จอ) ---------- */
 .rows { display: flex; flex-direction: column; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
-#rowList { display: flex; flex-direction: column; gap: 8px; }
+#rowList { display: flex; flex-direction: column; gap: 6px; }
 .row {
   position: relative;
   display: flex; flex-wrap: nowrap; align-items: center; gap: 8px;
   width: max-content; min-width: 100%;
-  padding: 8px 12px 8px 10px;
+  padding: 6px 10px 6px 10px;
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
   transition: border-color 0.2s, background 0.2s;
 }
@@ -152,8 +155,8 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; c
   background: var(--inset); border: 1px solid var(--line); border-radius: 8px;
 }
 .row.is-open .num { color: #bbf7d0; border-color: rgba(34, 197, 94, 0.4); }
-/* ช่องชื่อยืดเต็มที่ว่างของแถว (ทุกแถวกว้างเท่ากัน) แต่ไม่แคบกว่า ~20 ตัวอักษร */
-.row > .title-input { flex: 1 1 20ch; min-width: 20ch; width: 20ch; font-weight: 600; background: transparent; border-color: transparent; }
+/* ช่องชื่อกว้างคงที่ ~16 ตัวอักษร (ทุกแถวเท่ากัน คอลัมน์ตรงกัน) — ที่ว่างที่เหลือไปอยู่ก่อนปุ่มคุมด้านขวา */
+.row > .title-input { width: 16ch; font-weight: 600; background: transparent; border-color: transparent; }
 .row > .title-input:hover { background: var(--inset); border-color: var(--line); }
 .row > .title-input:focus { background: var(--inset); }
 .ver { width: 36px; font: 13px var(--mono); color: var(--dim); text-align: center; cursor: help; }
@@ -164,23 +167,41 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; c
 .toggle-btn.btn-close { background: transparent !important; border-color: rgba(239, 68, 68, 0.45) !important; color: #fca5a5 !important; }
 .toggle-btn.btn-close:hover { background: rgba(239, 68, 68, 0.15) !important; }
 /* ปุ่มคุมหน้าต่าง = กลุ่มปุ่มติดกัน */
-.ctrls { display: flex; flex-wrap: nowrap; padding: 2px; gap: 2px; background: var(--inset); border: 1px solid var(--line); border-radius: 10px; }
+.ctrls { margin-left: auto; display: flex; flex-wrap: nowrap; padding: 2px; gap: 2px; background: var(--inset); border: 1px solid var(--line); border-radius: 10px; }
 .ctrls button { border-color: transparent; background: transparent; border-radius: 7px; }
 .ctrls button:hover:not(:disabled) { background: var(--panel-2); }
 .ctrls button.on { background: rgba(34, 197, 94, 0.16); border-color: rgba(34, 197, 94, 0.45); }
 .ctrls button:disabled { background: transparent; border-color: transparent; }
 .dmg-btn { color: var(--accent-2) !important; }
-.extra { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }
-.extra label { display: flex; align-items: center; gap: 5px; font-size: 15px; color: var(--muted); cursor: pointer; white-space: nowrap; }
-.stats { width: 240px; font: 14px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* จอปิด: ซ่อนปุ่มคุมและตัวเลขสด (ไม่มีข้อมูลอยู่แล้ว) — ปุ่ม ⋮ ยังชิดขวาเหมือนแถวอื่น */
+.row:not(.is-open) .ctrls { visibility: hidden; }
+.row:not(.is-open) .live, .row:not(.is-open) .stats { display: none; }
+/* ปุ่ม ⋮ + เมนูคำสั่งอื่น ๆ (popover) */
+.row .more-btn { width: 36px; padding: 5px 0; color: var(--muted); background: transparent; border-color: transparent; }
+.row .more-btn:hover, .row .more-btn.on { color: var(--text); background: var(--panel-2); border-color: var(--line); }
+.menu {
+  position: fixed; inset: auto; margin: 0; width: 240px; /* width ต้องตรงกับ MENU_W ใน app.js */
+  padding: 6px; flex-direction: column; gap: 2px;
+  color: var(--text); background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+.menu:popover-open { display: flex; }
+.menu button, .menu label { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 6px 10px; font-size: 15px; text-align: left; justify-content: flex-start; background: transparent; border: 1px solid transparent; border-radius: 7px; }
+.menu label { color: var(--text); cursor: pointer; }
+.menu button:hover:not(:disabled), .menu label:hover { background: var(--panel); }
+.menu button:disabled { color: var(--dim); }
+.menu button.on { color: #bbf7d0; }
+.menu button.on::after { content: "✓"; margin-left: auto; }
+.menu .remove-btn { color: #fca5a5; }
+.menu hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
+.stats { width: 190px; font: 14px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stats .warn { color: var(--warn); }
 .stats .bot.on { color: var(--accent); }
 .stats .bot.off { color: var(--dim); }
 .stats .bot.alert { color: var(--danger); font-weight: 700; }
 .row .stats .update-btn { min-height: 0; padding: 1px 6px; font: 13px var(--font); color: #fcd34d; background: transparent; border: 1px solid rgba(245, 158, 11, 0.55); border-radius: 6px; }
 .row .stats .update-btn:hover { background: rgba(245, 158, 11, 0.2); }
-.row .remove-btn { background: transparent; border-color: rgba(239, 68, 68, 0.4); color: #fca5a5; }
-.row .remove-btn:hover:not(:disabled) { background: rgba(239, 68, 68, 0.15); border-color: var(--danger); }
+.menu .remove-btn:hover:not(:disabled) { background: rgba(239, 68, 68, 0.15); }
 .row.dmg-sel { border-color: rgba(96, 165, 250, 0.7); box-shadow: 0 0 0 1px rgba(96, 165, 250, 0.35); }
 
 .count-btns { display: flex; gap: 8px; }
@@ -232,7 +253,7 @@ kbd { font: 13px Consolas, monospace; color: #fde68a; background: var(--inset); 
 .view { display: flex; flex-direction: column; gap: 14px; }
 
 /* ตัวเลขสดในแถวจอ: DPS · EXP/ชม. · Silver/นาที */
-.live { display: flex; gap: 10px; width: 300px; font-size: 13px; color: var(--dim); white-space: nowrap; }
+.live { display: flex; gap: 10px; width: 270px; margin-left: 6px; font-size: 13px; color: var(--dim); white-space: nowrap; }
 .live b { font-size: 15px; font-weight: 600; color: var(--text); }
 .live span:nth-child(1) b { color: var(--accent-2); }
 .live span:nth-child(3) b { color: #fbbf24; }

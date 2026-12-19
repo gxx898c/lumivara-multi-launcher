@@ -23,6 +23,7 @@
       <button id="tabStats" role="tab" aria-selected="false" aria-controls="dmgPanel"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M8 17v-5"/><path d="M13 17V8"/><path d="M18 17v-9"/></svg>สถิติ</button>
     </nav>
     <nav class="links">
+      <span class="online" title="จำนวนผู้เล่นออนไลน์ทั้งเซิร์ฟ (จากจอที่เปิดอยู่)"><i class="dot"></i>ออนไลน์ <b id="kpiOnline">–</b> คน</span>
       <a href="https://www.lumivaraonline.com/wiki/" target="_blank" rel="noopener noreferrer" title="เปิด Wiki ทางการของ Lumivara Online ในแท็บใหม่"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>Wiki</a>
     </nav>
   </header>
@@ -35,7 +36,6 @@
     <div class="kpi bad" id="kpiAlertCard"><small>บอทหยุด</small><b id="kpiAlert">0</b><span class="kpi-sub">เพิ่งหยุดจากที่ทำงาน</span></div>
     <div class="kpi"><small>RAM รวม</small><b id="kpiMem">0.0</b><span class="kpi-sub">GB</span></div>
     <div class="kpi"><small>CPU รวม</small><b id="kpiCpu">0.0</b><span class="kpi-sub">%</span></div>
-    <div class="kpi"><small>ออนไลน์ทั้งเซิร์ฟ</small><b id="kpiOnline">–</b><span class="kpi-sub">คน (👥 ในเกม)</span></div>
   </section>
   <p class="sub hint">ตั้งชื่อจอในช่องข้อความ แล้วกด "เปิด" — ชื่อจะเป็น title ของหน้าต่างเกม (แก้ได้ทุกเมื่อ) เมื่อจอเปิดอยู่ ใช้ปุ่มด้านขวาคุมหน้าต่างนั้นได้จากหน้านี้ (ปุ่มสีเขียว = เปิดใช้งานอยู่)</p>
   <div class="bar" role="toolbar" aria-label="คำสั่งทุกจอ">
@@ -140,23 +140,26 @@
       <input type="text" class="title-input" maxlength="60" title="ชื่อหน้าต่าง — แก้ได้ทุกเมื่อ แม้จอเปิดอยู่ (โฟลเดอร์ข้อมูลไม่เปลี่ยน)">
       <span class="ver" title="เวอร์ชันโค้ดหน้าต่างเกมของจอนี้"></span>
       <span class="folder"></span>
-      <span class="live" title="ตัวเลขสดของจอนี้ (อัปเดตทุก 5 วินาที) — กดปุ่มกราฟเพื่อดูละเอียด"></span>
       <button class="toggle-btn" data-state="closed">เปิด</button>
+      <span class="live" title="ตัวเลขสดของจอนี้ (อัปเดตทุก 5 วินาที) — กดปุ่มกราฟเพื่อดูละเอียด"></span>
+      <span class="stats"></span>
+      <!-- ปุ่มที่ใช้บ่อย (แสดงเฉพาะตอนจอเปิด) — ที่เหลืออยู่ในเมนู ⋮ -->
       <span class="ctrls">
         <button data-act="focus" title="เรียกหน้าต่างขึ้นมาด้านหน้า">เรียก</button>
-        <button data-act="pip" title="สลับ PiP / จอปกติ (Ctrl+Shift+P)">PiP</button>
-        <button data-act="fullscreen" title="สลับเต็มหน้าจอ (F11)">เต็มจอ</button>
         <button data-act="toggleHide" title="ซ่อนและปิดเสียง / เรียกกลับ (F8)">ซ่อน</button>
-        <button data-act="mute" title="ปิด/เปิดเสียงจอนี้">เสียง</button>
-        <button data-act="refresh" title="รีเฟรชหน้าเกม ไม่ล้างข้อมูลเข้าสู่ระบบ (F5)">รีเฟรช</button>
         <button class="dmg-btn" title="ดูสถิติของจอนี้ (แท็บสถิติ)" aria-label="ดูสถิติ"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M8 17v-5"/><path d="M13 17V8"/><path d="M18 17v-9"/></svg></button>
       </span>
-      <span class="extra">
-        <label title="เปิดจอนี้ให้เองเมื่อเปิด launcher"><input type="checkbox" class="auto-cb"> อัตโนมัติ</label>
-        <button class="backup-btn" title="คัดลอกข้อมูลจอนี้ไปโฟลเดอร์ backups (ต้องปิดจอก่อน)">สำรอง</button>
+      <button class="more-btn" title="คำสั่งอื่น ๆ ของจอนี้" aria-label="คำสั่งอื่น ๆ" aria-haspopup="menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg></button>
+      <div class="menu" popover role="menu">
+        <button data-act="pip" title="สลับ PiP / จอปกติ (Ctrl+Shift+P)">PiP</button>
+        <button data-act="fullscreen" title="สลับเต็มหน้าจอ (F11)">เต็มจอ</button>
+        <button data-act="mute" title="ปิด/เปิดเสียงจอนี้">ปิดเสียง</button>
+        <button data-act="refresh" title="รีเฟรชหน้าเกม ไม่ล้างข้อมูลเข้าสู่ระบบ (F5)">รีเฟรช</button>
+        <hr>
+        <label title="เปิดจอนี้ให้เองเมื่อเปิด launcher"><input type="checkbox" class="auto-cb"> เปิดเองตอนเปิด launcher</label>
+        <button class="backup-btn" title="คัดลอกข้อมูลจอนี้ไปโฟลเดอร์ backups (ต้องปิดจอก่อน)">สำรองข้อมูล</button>
         <button class="remove-btn" title="เอาจอนี้ออกจากหน้านี้ (ต้องปิดจอก่อน) — โฟลเดอร์ข้อมูลยังอยู่ กด + เพิ่มจอ เพื่อเอากลับมา">ลบจอ</button>
-        <span class="stats"></span>
-      </span>
+      </div>
     </div>
   </template>
 

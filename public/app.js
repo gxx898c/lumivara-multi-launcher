@@ -23,6 +23,10 @@ function setFolder(row, dir) {
   el.title = 'โฟลเดอร์ข้อมูลจอนี้: ' + dir;
 }
 
+const MENU_W = 240; // ต้องตรงกับ .menu width ใน style.css
+// เมนูวางตำแหน่งตายตัวบนจอ — เลื่อนหน้าแล้วปิดเมนูไป ไม่ให้ลอยค้างห่างจากแถว
+addEventListener('scroll', () => document.querySelectorAll('.menu:popover-open').forEach((m) => m.hidePopover()), true);
+
 // --- สร้างหน้าจากการตั้งค่า ---
 function addRow(n, cfg) {
   const row = $('rowTpl').content.firstElementChild.cloneNode(true);
@@ -32,6 +36,21 @@ function addRow(n, cfg) {
   const inp = row.querySelector('.title-input');
   inp.value = cfg.titles[n] || 'Lumivara #' + n;
   row.querySelector('.auto-cb').checked = cfg.autoStart.includes(n);
+  // เมนู ⋮ = popover (ลอยอยู่ชั้นบนสุด ไม่โดนตัดขอบ คลิกข้างนอก/Esc ปิดเอง) วางใต้ปุ่ม ชิดขวา
+  const more = row.querySelector('.more-btn'), menu = row.querySelector('.menu');
+  more.popoverTargetElement = menu;
+  menu.addEventListener('beforetoggle', (e) => {
+    more.classList.toggle('on', e.newState === 'open');
+    if (e.newState !== 'open') return;
+    const b = more.getBoundingClientRect();
+    menu.style.left = Math.max(8, b.right - MENU_W) + 'px';
+    menu.style.top = b.bottom + 4 + 'px';
+  });
+  menu.addEventListener('toggle', (e) => { // ใกล้ขอบล่าง → เปิดขึ้นข้างบนแทน (ต้องรู้ความสูงจริงก่อน)
+    if (e.newState !== 'open') return;
+    const b = more.getBoundingClientRect();
+    if (b.bottom + 4 + menu.offsetHeight + 8 > innerHeight) menu.style.top = b.top - menu.offsetHeight - 4 + 'px';
+  });
   rowList.appendChild(row);
   // ย้ายชื่อเดิมที่เคยเก็บในเบราว์เซอร์ (รุ่นก่อน) ไป config.json ครั้งเดียว
   const old = lsGet('lumivaraTitle_' + n);
@@ -114,7 +133,7 @@ function setRowState(n, st) {
   btn.classList.toggle('btn-close', !!st);
   row.classList.toggle('is-open', !!st); // แถบสถานะซ้ายของการ์ด: เขียว = เปิดอยู่
   const on = st ? { pip: st.pip, fullscreen: st.fullscreen, toggleHide: st.hidden, mute: st.muted || st.hidden } : {};
-  row.querySelectorAll('.ctrls button').forEach((b) => {
+  row.querySelectorAll('[data-act]').forEach((b) => {
     b.disabled = !st || (st.hidden && (b.dataset.act === 'pip' || b.dataset.act === 'fullscreen'));
     b.classList.toggle('on', !!on[b.dataset.act]);
   });
@@ -305,8 +324,10 @@ function backup(n, btn) {
 // ปุ่มในแถว (ใช้ event delegation — แถวสร้างทีหลัง)
 rowList.addEventListener('click', (e) => {
   const btn = e.target.closest('button');
-  if (!btn) return;
+  if (!btn || btn.classList.contains('more-btn')) return;
   const n = rowOf(btn).dataset.n;
+  const menu = btn.closest('.menu');
+  if (menu) menu.hidePopover(); // กดคำสั่งในเมนูแล้วปิดเมนู
   if (btn.classList.contains('toggle-btn')) {
     if (btn.dataset.state === 'open') instanceAction(n, 'quit');
     else openInstance(n);
