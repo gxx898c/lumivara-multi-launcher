@@ -433,6 +433,15 @@ function showDgStatus(dg) {
   $('dgStatus').classList.toggle('warn', !!dg && !dg.ok);
   $('dgStop').disabled = !(dg && dg.run);
 }
+// แท็บ: ลงดันเดียว = เห็นแค่ดันที่เลือก + ระดับของดันนั้น + จำนวนรอบ · Daily = ระดับของทุกดัน (ค่าที่ตั้งไว้ไม่หายเมื่อสลับ)
+function dgMode() {
+  const one = dgDialog.querySelector('[name=dgMode]:checked').value === 'count';
+  $('dgOne').hidden = !one;
+  $('dgModeHint').textContent = one ? 'ลงดันที่เลือกซ้ำตามจำนวนรอบ แล้วหยุด' : 'ลงทีละดัน ดันละ 1 รอบ ครบทุกดัน แล้วหยุด';
+  $('dgTiers').querySelectorAll('label').forEach((l) => { l.hidden = one && l.dataset.kind !== $('dgKind').value; });
+}
+dgDialog.querySelectorAll('[name=dgMode]').forEach((r) => r.addEventListener('change', dgMode));
+$('dgKind').addEventListener('change', dgMode);
 async function openDungeon(n) {
   const [list, cfg] = await Promise.all([dgList ? dgList : get('/dungeons'), get('/config')]).catch((e) => { fail(e); return []; });
   if (!list || !list.ok) return log('อ่านรายการดันเจี้ยนไม่ได้: ' + ((list && list.error) || 'launcher รุ่นเก่า — ปิดแล้วเปิด launcher ใหม่'));
@@ -462,9 +471,11 @@ async function openDungeon(n) {
       sel.appendChild(og);
     }
     sel.value = (set.tiers || {})[k.id] || '';
-    lab.append(k.name, sel);
+    lab.dataset.kind = k.id;
+    lab.append('ระดับของ ' + k.name, sel);
     box.appendChild(lab);
   }
+  dgMode();
   showDgStatus(null);
   dgDialog.showModal();
   refreshStatus();

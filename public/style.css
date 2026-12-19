@@ -330,8 +330,16 @@ body.loading { opacity: 0; }
 .dg-dialog legend { padding: 0 6px; color: var(--accent-2); font-weight: 600; font-size: 14px; }
 .dg-dialog label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .dg-dialog #dgCount { width: 64px; }
-.dg-tiers label { justify-content: space-between; }
-.dg-tiers select { width: 300px; max-width: 100%; }
+.dg-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 8px; padding: 4px; background: var(--inset); border-radius: 10px; }
+.dg-tabs label { justify-content: center; padding: 8px; border-radius: 7px; color: var(--muted); font-weight: 600; cursor: pointer; }
+.dg-tabs input { position: absolute; opacity: 0; pointer-events: none; }
+.dg-tabs label:has(input:checked) { color: #fff; background: #2563eb; }
+.dg-tabs label:has(input:focus-visible) { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+.dg-one { display: flex; gap: 16px; flex-wrap: wrap; }
+.dg-tiers { display: flex; flex-direction: column; gap: 8px; }
+.dg-tiers label { justify-content: space-between; flex-wrap: nowrap; }
+.dg-dialog .dg-note { margin: 0 0 8px; }
+.dg-tiers select { width: 260px; flex: none; }
 .dg-time input { padding: 4px 8px; color: var(--text); background: var(--inset); border: 1px solid var(--line-2); border-radius: 7px; color-scheme: dark; }
 .dg-note, .dg-time small { color: var(--muted); font-size: 13px; }
 .dg-status { min-height: 1.5em; margin: 6px 0; font-size: 14px; }

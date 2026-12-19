@@ -181,15 +181,16 @@
   <dialog id="dgDialog" class="dg-dialog" aria-labelledby="dgTitle">
     <form method="dialog">
       <h3 id="dgTitle">ดันเจี้ยน</h3>
+      <div class="dg-tabs" role="radiogroup" aria-label="โหมดลงดัน">
+        <label><input type="radio" name="dgMode" value="count" checked> ลงดันเดียว</label>
+        <label><input type="radio" name="dgMode" value="daily"> Daily (ทุกดัน)</label>
+      </div>
+      <p id="dgModeHint" class="dg-note"></p>
       <fieldset>
-        <legend>ลงอะไร</legend>
-        <label><input type="radio" name="dgMode" value="count" checked> ลงดันเดียว
-          <select id="dgKind" aria-label="ดันเจี้ยน"></select>
-          <input type="number" id="dgCount" min="1" max="10" value="1" aria-label="จำนวนรอบ"> รอบ</label>
-        <label title="ลงทุกดันในรายการ ดันละ 1 รอบ"><input type="radio" name="dgMode" value="daily"> Daily — ทุกดัน ดันละ 1 รอบ</label>
-      </fieldset>
-      <fieldset>
-        <legend>ระดับของแต่ละดัน</legend>
+        <div id="dgOne" class="dg-one">
+          <label>ดัน <select id="dgKind" aria-label="ดันเจี้ยน"></select></label>
+          <label>จำนวน <input type="number" id="dgCount" min="1" max="10" value="1" aria-label="จำนวนรอบ"> รอบ</label>
+        </div>
         <div id="dgTiers" class="dg-tiers"></div>
       </fieldset>
       <label class="dg-time">เริ่มเองทุกวันเวลา <input type="time" id="dgTime"> <small>(เวลาไทย · เว้นว่าง = กดเริ่มเอง)</small></label>
