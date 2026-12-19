@@ -37,7 +37,7 @@
     <div class="kpi"><small>RAM รวม</small><b id="kpiMem">0.0</b><span class="kpi-sub">GB</span></div>
     <div class="kpi"><small>CPU รวม</small><b id="kpiCpu">0.0</b><span class="kpi-sub">%</span></div>
   </section>
-  <p class="sub hint">ตั้งชื่อจอในช่องข้อความ แล้วกด "เปิด" — ชื่อจะเป็น title ของหน้าต่างเกม (แก้ได้ทุกเมื่อ) เมื่อจอเปิดอยู่ ใช้ปุ่มด้านขวาคุมหน้าต่างนั้นได้จากหน้านี้ (ปุ่มสีเขียว = เปิดใช้งานอยู่)</p>
+  <p class="sub hint">ตั้งชื่อจอในช่องข้อความ แล้วเปิดสวิตช์หน้าแถว — ชื่อจะเป็น title ของหน้าต่างเกม (แก้ได้ทุกเมื่อ) เมื่อจอเปิดอยู่ ใช้ปุ่มด้านขวาคุมหน้าต่างนั้นได้จากหน้านี้ (ปุ่มสีเขียว = เปิดใช้งานอยู่)</p>
   <div class="bar" role="toolbar" aria-label="คำสั่งทุกจอ">
     <label><input type="checkbox" id="startPip"> เปิดเป็น PiP</label>
     <button id="updateAll" hidden title="ปิดแล้วเปิดใหม่ทุกจอที่ใช้โค้ดหน้าต่างเกมรุ่นเก่า ทีละจอ (ข้อมูลล็อกอินไม่หาย)">⟳ อัปเดตจอที่เก่า</button>
@@ -141,13 +141,13 @@
   <!-- แถวของหนึ่งจอ — app.js คัดลอกตามจำนวนจอ -->
   <template id="rowTpl">
     <div class="row">
+      <button class="toggle-btn sw" role="switch" aria-checked="false" data-state="closed" aria-label="เปิดจอ" title="เปิดจอ"><span class="knob"></span></button>
       <button class="handle" title="ลากเพื่อย้ายลำดับ (หรือคลิกแล้วกด ↑ / ↓) — ข้อมูลจอไม่เปลี่ยน" aria-label="ย้ายลำดับจอ"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/></svg></button>
       <span class="num"></span>
       <input type="text" class="title-input" maxlength="60" title="ชื่อหน้าต่าง — แก้ได้ทุกเมื่อ แม้จอเปิดอยู่ (โฟลเดอร์ข้อมูลไม่เปลี่ยน)">
       <span class="ver" title="เวอร์ชันโค้ดหน้าต่างเกมของจอนี้"></span>
       <span class="folder"></span>
       <button class="pause-tag" hidden title="จอนี้หยุดระบบอัตโนมัติอยู่ — คลิกเพื่อให้ทำงานต่อ">⏸ หยุด auto</button>
-      <button class="toggle-btn" data-state="closed">เปิด</button>
       <span class="live" title="ตัวเลขสดของจอนี้ (อัปเดตทุก 5 วินาที) — กดปุ่มกราฟเพื่อดูละเอียด"></span>
       <span class="stats"></span>
       <!-- ปุ่มที่ใช้บ่อย (แสดงเฉพาะตอนจอเปิด) — ที่เหลืออยู่ในเมนู ⋮ -->

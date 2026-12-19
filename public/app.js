@@ -143,9 +143,10 @@ function setRowState(n, st) {
   const row = rowList.querySelector('.row[data-n="' + n + '"]');
   if (!row) return;
   const btn = row.querySelector('.toggle-btn');
-  btn.textContent = st ? 'ปิด' : 'เปิด';
   btn.dataset.state = st ? 'open' : 'closed';
-  btn.classList.toggle('btn-close', !!st);
+  btn.setAttribute('aria-checked', st ? 'true' : 'false');
+  btn.title = btn.ariaLabel = (st ? 'ปิดจอ ' : 'เปิดจอ ') + n;
+  if (btn.dataset.want === btn.dataset.state) { delete btn.dataset.want; btn.classList.remove('busy'); } // /status ยืนยันแล้ว
   row.classList.toggle('is-open', !!st); // แถบสถานะซ้ายของการ์ด: เขียว = เปิดอยู่
   const on = st ? { pip: st.pip, fullscreen: st.fullscreen, toggleHide: st.hidden, mute: st.muted || st.hidden } : {};
   row.querySelectorAll('[data-act]').forEach((b) => {
@@ -410,6 +411,10 @@ rowList.addEventListener('click', (e) => {
   if (btn.classList.contains('pause-btn') || btn.classList.contains('pause-tag')) {
     setPaused(n, !paused.has(n));
   } else if (btn.classList.contains('toggle-btn')) {
+    if (btn.classList.contains('busy')) return;
+    btn.classList.add('busy'); // สวิตช์จางจนกว่า /status ยืนยัน (หรือครบ 25 วิ)
+    btn.dataset.want = btn.dataset.state === 'open' ? 'closed' : 'open';
+    setTimeout(() => { delete btn.dataset.want; btn.classList.remove('busy'); }, 25000);
     if (btn.dataset.state === 'open') { expectClose.add(n); instanceAction(n, 'quit'); }
     else openInstance(n);
   } else if (btn.classList.contains('backup-btn')) {

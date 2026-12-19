@@ -41,7 +41,7 @@ body {
 .topbar {
   position: sticky; top: 0; z-index: 9;
   display: flex; align-items: center; gap: 16px;
-  padding: 10px 24px;
+  padding: 10px 20px;
   background: var(--bg-2);
   border-bottom: 1px solid var(--line);
 }
@@ -63,7 +63,7 @@ h1 span { color: var(--muted); font-weight: 500; }
 .online .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 
 /* ---------- เนื้อหาหลัก ---------- */
-.wrap { max-width: 1240px; margin: 0 auto; padding: 20px 24px 40px; display: flex; flex-direction: column; gap: 14px; }
+.wrap { padding: 20px 20px 40px; display: flex; flex-direction: column; gap: 14px; }
 
 /* การ์ดตัวเลขสด */
 .kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
@@ -169,10 +169,14 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; c
 .ver { width: 30px; font: 13px var(--mono); color: var(--dim); text-align: center; cursor: help; }
 .ver.old { color: var(--warn); font-weight: 700; }
 .folder { width: 92px; font-size: 14px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: help; }
-.toggle-btn { width: 62px; font-weight: 600; background: rgba(34, 197, 94, 0.15) !important; border-color: rgba(34, 197, 94, 0.5) !important; color: #bbf7d0 !important; }
-.toggle-btn:hover { background: rgba(34, 197, 94, 0.28) !important; }
-.toggle-btn.btn-close { background: transparent !important; border-color: rgba(239, 68, 68, 0.45) !important; color: #fca5a5 !important; }
-.toggle-btn.btn-close:hover { background: rgba(239, 68, 68, 0.15) !important; }
+/* สวิตช์เปิด/ปิดจอ (หน้าสุดของแถว): เขียว+ปุ่มกลมขวา = เปิด, เทา+ซ้าย = ปิด, .busy = รอ /status ยืนยัน */
+.row button.sw { position: relative; flex: none; width: 40px; min-height: 22px; height: 22px; padding: 0; margin-right: 6px; border-radius: 11px; background: #4b5563; border: 1px solid transparent; transition: background 0.15s, opacity 0.15s; }
+.sw .knob { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.row button.sw[aria-checked="true"] { background: var(--accent); }
+.sw[aria-checked="true"] .knob { transform: translateX(18px); }
+.sw.busy { cursor: progress; animation: sw-pulse 1s ease-in-out infinite; }
+@keyframes sw-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .sw .knob { transition: none; } .sw.busy { animation: none; opacity: 0.5; } }
 /* ปุ่มคุมหน้าต่าง = กลุ่มปุ่มติดกัน */
 .ctrls { margin-left: auto; display: flex; flex-wrap: nowrap; padding: 2px; gap: 2px; background: var(--inset); border: 1px solid var(--line); border-radius: 10px; }
 .ctrls button { padding: 5px 7px; border-color: transparent; background: transparent; border-radius: 7px; }
