@@ -1,6 +1,6 @@
 {
   "name": "lumivara-multi-launcher",
-  "version": "1.5.1",
+  "version": "1.7.0",
   "description": "เปิดหลายอินสแตนซ์ของ Lumivara.exe พร้อมกัน แยก user-data-dir ต่อจอ",
   "main": "server.js",
   "scripts": {

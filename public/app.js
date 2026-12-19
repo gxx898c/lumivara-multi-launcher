@@ -36,6 +36,14 @@ function addRow(n, cfg) {
   const inp = row.querySelector('.title-input');
   inp.value = cfg.titles[n] || 'Lumivara #' + n;
   row.querySelector('.auto-cb').checked = cfg.autoStart.includes(n);
+  row.querySelector('.wb-cb').checked = cfg.worldBoss.includes(n);
+  // launcher รุ่นก่อน (ยังไม่รีสตาร์ต) ไม่ส่ง farm/farmMaps มา — หน้าต้องยังโหลดได้
+  const farm = (cfg.farm || {})[n], fm = row.querySelector('.farm-map');
+  for (const [id, name, lv] of cfg.farmMaps || []) fm.add(new Option(name + ' (Lv.' + lv + ')', id));
+  if (farm) {
+    fm.value = farm.area; row.querySelector('.farm-x').value = farm.x; row.querySelector('.farm-y').value = farm.y;
+    row.querySelector('.farm-auto').checked = farm.auto;
+  }
   // เมนู ⋮ = popover (ลอยอยู่ชั้นบนสุด ไม่โดนตัดขอบ คลิกข้างนอก/Esc ปิดเอง) วางใต้ปุ่ม ชิดขวา
   const more = row.querySelector('.more-btn'), menu = row.querySelector('.menu');
   more.popoverTargetElement = menu;
@@ -172,13 +180,22 @@ function setRowState(n, st) {
   row.classList.toggle('bot-alert', botAlerts.has(n)); // แดง = บอทเพิ่งหยุด
   const botHtml = bot === 'running' ? '<span class="bot on" title="Auto Play ทำงานอยู่">▶</span> '
     : bot === 'stopped' ? '<span class="bot ' + (botAlerts.has(n) ? 'alert' : 'off') + '" title="Auto Play หยุดอยู่' + (botAlerts.has(n) ? ' — เพิ่งหยุดจากที่เคยทำงาน' : '') + '">■</span> ' : '';
-  const afk = st.autoAfkLast;
+  const afk = st.autoAfkLast, wb = st.worldBossLast, farm = st.farmLast;
   nums.innerHTML = botHtml + (st.saver ? '<span title="อยู่หน้าประหยัดพลังงาน (Battery saver)">🌙</span> ' : '')
     + st.mem + ' MB · CPU ' + st.cpu + '%'
     + (st.recovering ? ' · <span class="warn">กำลังกู้คืน…</span>' : st.recoveries ? ' · <span class="warn">กู้คืน ' + st.recoveries + '</span>' : '')
-    + (afk && !afk.ok ? ' · <span class="warn" title="AFK อัตโนมัติไม่สำเร็จ: ' + afk.msg.replace(/"/g, '') + '">AFK✗</span>' : '');
+    + (afk && !afk.ok ? ' · <span class="warn" title="AFK อัตโนมัติไม่สำเร็จ: ' + afk.msg.replace(/"/g, '') + '">AFK✗</span>' : '')
+    + (st.area === 'breach' ? ' · <span title="อยู่ในมิติ World Boss">🌀 บอสโลก</span>' : '')
+    + (st.worldBossQuota ? ' · <span' + (st.worldBossQuota.used >= st.worldBossQuota.limit ? ' class="warn"' : '')
+      + ' title="World Boss วันนี้ (นับใหม่เที่ยงคืนเวลาไทย) · ' + (st.worldBossQuota.src === 'game' ? 'ตัวเลขจากเกม' : 'launcher นับเอง (ยังไม่ได้อ่านจากเกม)')
+      + (st.worldBossQuota.used >= st.worldBossQuota.limit ? ' · ครบแล้ว ไม่เข้าอีกจนขึ้นวันใหม่' : '') + '">WB ' + st.worldBossQuota.used + '/' + st.worldBossQuota.limit + '</span>' : '')
+    + (wb && !wb.ok ? ' · <span class="warn" title="เข้า World Boss ไม่สำเร็จ: ' + wb.msg.replace(/["<>]/g, '') + '">WB✗</span>' : '')
+    + (farm && farm.running ? ' · <span title="กำลังไปจุดฟาร์ม">🌾 กำลังไปจุด…</span>'
+      : farm && !farm.ok ? ' · <span class="warn" title="ไปจุดฟาร์มไม่สำเร็จ: ' + farm.msg.replace(/["<>]/g, '') + '">ฟาร์ม✗</span>' : '');
   stats.title = (bot ? 'Auto Play: ' + (bot === 'running' ? 'ทำงาน' : 'หยุด') + ' · ' : '') + (st.saver ? 'หน้าประหยัดพลังงาน · ' : '') + stats.textContent.replace(/^[▶■🌙\s]+/u, '')
-    + (afk ? '\nAFK อัตโนมัติล่าสุด ' + new Date(afk.at).toLocaleTimeString('th-TH') + ': ' + afk.msg : '');
+    + (afk ? '\nAFK อัตโนมัติล่าสุด ' + new Date(afk.at).toLocaleTimeString('th-TH') + ': ' + afk.msg : '')
+    + (wb ? '\nWorld Boss ล่าสุด ' + new Date(wb.at).toLocaleTimeString('th-TH') + ': ' + wb.msg : '')
+    + (farm ? '\nจุดฟาร์มล่าสุด ' + new Date(farm.at).toLocaleTimeString('th-TH') + ': ' + farm.msg : '');
 }
 
 let lastOpenKey = '';
@@ -337,6 +354,8 @@ rowList.addEventListener('click', (e) => {
     removeScreen(n, btn);
   } else if (btn.classList.contains('update-btn')) {
     restartScreen(n);
+  } else if (btn.classList.contains('farm-go')) {
+    post('/farmgo/' + n).then((data) => log(data.ok ? 'จอที่ ' + n + ' กำลังไปจุดฟาร์ม…' : 'ไปจุดฟาร์มไม่ได้: ' + data.error)).catch(fail).finally(refreshStatus);
   } else if (btn.classList.contains('dmg-btn')) {
     dmg.n = n; lsSet('lumivaraDmgScreen', n); setDmgPanel(true);
   } else if (btn.dataset.act) {
@@ -355,7 +374,28 @@ rowList.addEventListener('change', (e) => {
         : data.error);
     }).catch(fail);
   }
+  if (el.matches('.farm-map, .farm-x, .farm-y, .farm-auto')) saveFarm(rowOf(el));
+  if (el.classList.contains('wb-cb')) {
+    const n = rowOf(el).dataset.n;
+    post('/worldboss/' + n, { on: el.checked }).then((data) => {
+      log(data.ok
+        ? (el.checked ? 'จอที่ ' + n + ' จะเข้า World Boss เองเมื่อบอสเปิด' : 'ยกเลิกเข้า World Boss เองจอที่ ' + n)
+        : data.error);
+    }).catch(fail);
+  }
 });
+
+// จุดฟาร์ม: บันทึกเมื่อเลือกแผนที่และกรอก x,y ครบ (แผนที่ "ไม่ตั้ง" = ลบ)
+function saveFarm(row) {
+  const n = row.dataset.n, q = (c) => row.querySelector(c);
+  const area = q('.farm-map').value, x = q('.farm-x').value, y = q('.farm-y').value;
+  if (area && (x === '' || y === '')) return;
+  post('/farm/' + n, { area, x: Number(x), y: Number(y), auto: q('.farm-auto').checked }).then((data) => {
+    if (!data.ok) return log('ตั้งจุดฟาร์มไม่ได้: ' + data.error);
+    log(data.farm ? 'จุดฟาร์มจอที่ ' + n + ': ' + q('.farm-map').selectedOptions[0].text + ' ' + data.farm.x + ',' + data.farm.y
+      + (data.farm.auto ? ' · กลับจุดเอง' : '') : 'ยกเลิกจุดฟาร์มจอที่ ' + n);
+  }).catch(fail);
+}
 
 // --- ย้ายลำดับแถว (ลากที่ ⋮⋮ หรือคลิก ⋮⋮ แล้วกด ↑ / ↓) ---
 // เปลี่ยนแค่ลำดับที่แสดง/จัดเรียง/เปิดทั้งหมด — จอที่ N ยังใช้ข้อมูลและพอร์ตเดิม ย้ายได้แม้จอเปิดอยู่

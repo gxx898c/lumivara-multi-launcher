@@ -118,6 +118,7 @@
     if (typeof ev.data !== 'string' || ev.data.indexOf('"events"') < 0 && ev.data.indexOf('"online"') < 0) return;
     const msg = JSON.parse(ev.data);
     if (typeof msg.online === 'number') d.online = msg.online;
+    if (msg.self && typeof msg.self.area === 'string') d.area = msg.self.area; // แผนที่ปัจจุบัน ("breach" = มิติ World Boss)
     for (const [id, ...fields] of msg.es || []) { shapes[id] = fields; d.shapes[id] = fields; }
     const fxPts = new Map(); // "x,y" → ชนิดการ์ด จาก cardFx ของเราในชุดนี้
     let combo = '';            // ที่มาของ hit ล่าสุดของเราที่จุดคอมโบธาตุ (ให้ blast ที่ตามมาอ้างถึง)

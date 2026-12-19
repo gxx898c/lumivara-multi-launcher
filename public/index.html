@@ -157,6 +157,15 @@
         <button data-act="refresh" title="รีเฟรชหน้าเกม ไม่ล้างข้อมูลเข้าสู่ระบบ (F5)">รีเฟรช</button>
         <hr>
         <label title="เปิดจอนี้ให้เองเมื่อเปิด launcher"><input type="checkbox" class="auto-cb"> เปิดเองตอนเปิด launcher</label>
+        <label title="เมื่อ World Boss เปิด ให้กดเข้ามิติเอง (ต้อง Lv.81+) และเปิด Auto Play ถ้าหยุดอยู่ — จบรอบเกมส่งกลับที่เดิมเอง"><input type="checkbox" class="wb-cb"> เข้า World Boss เอง</label>
+        <hr>
+        <div class="farm" title="เลือกแผนที่และพิกัด (ตัวเลขใต้มินิแมปของเกม) ให้ตัวละครเดินทางไป เดินไปที่จุด แล้วเริ่ม Auto Play ที่นั่น">
+          <span class="farm-h">จุดฟาร์ม</span>
+          <select class="farm-map" aria-label="แผนที่ฟาร์ม"><option value="">— ไม่ตั้ง —</option></select>
+          <span class="farm-xy">x <input type="number" class="farm-x" min="0" max="95" aria-label="พิกัด x"> y <input type="number" class="farm-y" min="0" max="95" aria-label="พิกัด y"></span>
+        </div>
+        <label title="ตาย, เกมโหลดใหม่, เดินออกห่างจากจุดเกิน 25 ช่อง หรืออยู่แผนที่อื่นตอนบอทหยุด (รวมหลังจบ World Boss) — ให้กลับไปจุดฟาร์มแล้วเริ่ม Auto Play ใหม่"><input type="checkbox" class="farm-auto"> กลับจุดฟาร์มเอง</label>
+        <button class="farm-go" title="เดินทางไปจุดฟาร์มเดี๋ยวนี้ แล้วเริ่ม Auto Play ที่จุดนั้น">ไปจุดฟาร์ม</button>
         <button class="backup-btn" title="คัดลอกข้อมูลจอนี้ไปโฟลเดอร์ backups (ต้องปิดจอก่อน)">สำรองข้อมูล</button>
         <button class="remove-btn" title="เอาจอนี้ออกจากหน้านี้ (ต้องปิดจอก่อน) — โฟลเดอร์ข้อมูลยังอยู่ กด + เพิ่มจอ เพื่อเอากลับมา">ลบจอ</button>
       </div>

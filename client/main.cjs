@@ -18,7 +18,7 @@ const FPS_CHOICES = [0, 20, 10, 5]; // 0 = ไม่จำกัด (เหม�
 let hiddenFps = FPS_CHOICES.includes(Number(arg('hidden-fps'))) ? Number(arg('hidden-fps')) : 0;
 // เวอร์ชันโค้ดหน้าต่างเกม — เพิ่มทุกครั้งที่เพิ่ม/เปลี่ยนคำสั่ง ให้ตรงกับ CLIENT_VERSION ใน server.js
 // launcher ใช้เทียบว่าจอที่เปิดอยู่ต้องปิด-เปิดใหม่เพื่อใช้โค้ดใหม่หรือไม่
-const CLIENT_VERSION = 14;
+const CLIENT_VERSION = 17;
 // ชื่อบนแถบหน้าต่าง/taskbar = ชื่อจอ + เวอร์ชัน (launcher ที่เปิดหน้าต่างนี้ ส่งมาทาง --lv-launcher-version) ไว้เทียบเวลามีปัญหา
 // เช่น "Main — Launcher v1.1.0 · build a7de5d4 · client v5" · แถบ PiP ใช้แค่ชื่อจอ (พื้นที่เล็ก)
 const launcherVersion = arg('launcher-version').replace(/[\x00-\x1f\x7f]/g, '').slice(0, 80);
@@ -38,12 +38,17 @@ let moving = false, hidden = false, userMuted = false, quitting = false, hiddenW
 let recoveries = 0, recovering = false, retryTimer, lastPong = Date.now();
 // สถานะในเกม (อ่านทุก 5 วิ พร้อมตัวตรวจเกมค้าง): loads = จำนวนครั้งที่หน้าเกมโหลดเสร็จ (เพิ่มเมื่อเปิด/รีเฟรช/กู้คืน)
 // bot = ข้อความ #bot-status ("Running"/"Stopped") · saver = อยู่หน้าประหยัดพลังงาน (#battery-saver แสดงอยู่)
-let loads = 0, botText = null, inSaver = false, onlineCount = null;
+// wb = World Boss เปิดอยู่ (เกมใส่คลาส world-boss-alive ให้ปุ่ม #world-boss-button เอง ตามข้อมูล /api/world-boss)
+// area = แผนที่ปัจจุบันจาก snapshot.self.area ("breach" = มิติ World Boss)
+let loads = 0, botText = null, inSaver = false, onlineCount = null, wbAlive = false, area = null, pos = null, dead = false;
 // หมายเหตุ: ห้ามใช้ offsetParent ตรวจว่าแสดงอยู่ — องค์ประกอบ position:fixed (เช่น #battery-saver ที่คลุมทั้งจอ) มี offsetParent เป็น null เสมอ
 const GAME_PROBE = `(() => { const s = document.getElementById('bot-status'), b = document.getElementById('battery-saver');
   const shown = (e) => { if (!e) return false; const r = e.getBoundingClientRect(), c = getComputedStyle(e);
     return r.width > 0 && r.height > 0 && c.display !== 'none' && c.visibility !== 'hidden' && c.opacity !== '0'; };
-  return [s ? s.textContent.trim() : null, shown(b), window.__lvDmg ? window.__lvDmg.online : null]; })()`;
+  const w = document.getElementById('world-boss-button'), d = window.__lvDmg;
+  const c = document.querySelector('#minimap-position .minimap-coords'), m = c && c.textContent.match(/(\\d+)\\s*,\\s*(\\d+)/);
+  return [s ? s.textContent.trim() : null, shown(b), d ? d.online : null, !!w && w.classList.contains('world-boss-alive'), d && d.area || null,
+    m ? [+m[1], +m[2]] : null, shown(document.getElementById('revive-button'))]; })()`;
 const popups = new Set();
 const allWindows = () => [normalWindow, pipWindow, ...popups].filter((w) => w && !w.isDestroyed());
 const allContents = () => [gameView?.webContents, pipBar?.webContents, ...Array.from(popups, (w) => w.webContents)].filter((c) => c && !c.isDestroyed());
@@ -58,7 +63,7 @@ function metrics() {
 function state() {
   return {
     ver: CLIENT_VERSION, title, hidden, muted: userMuted, pip: !!pipWindow, recoveries, recovering,
-    loads, bot: botText ? botText.toLowerCase() : null, saver: inSaver, online: onlineCount,
+    loads, bot: botText ? botText.toLowerCase() : null, saver: inSaver, online: onlineCount, wb: wbAlive, area, pos, dead,
     fullscreen: !!normalWindow && !normalWindow.isDestroyed() && normalWindow.isFullScreen(),
     ...metrics(),
   };
@@ -321,7 +326,7 @@ function watchHealth(wc) {
       wc.forcefullyCrashRenderer(); // → render-process-gone → recover()
       return;
     }
-    wc.executeJavaScript(GAME_PROBE).then(([bot, saver, online]) => { lastPong = Date.now(); botText = bot; inSaver = saver; onlineCount = online; }, () => {});
+    wc.executeJavaScript(GAME_PROBE).then(([bot, saver, online, wb, ar, p, dd]) => { lastPong = Date.now(); botText = bot; inSaver = saver; onlineCount = online; wbAlive = wb; area = ar; pos = p; dead = dd; }, () => {});
   }, 5000);
 }
 
@@ -383,18 +388,29 @@ async function captureGame(mode) {
 // คลิกซ้าย 1 ครั้งที่ตำแหน่ง (x, y) เป็น CSS px ของหน้าเกม ผ่าน CDP — ใช้ได้แม้หน้าต่างซ่อน/ไม่ได้โฟกัส
 // หาปุ่ม/องค์ประกอบในหน้าเกมจาก id (อ่านอย่างเดียว ไม่แก้หน้าเกม) — คืนข้อความ ตำแหน่งกึ่งกลาง (CSS px) และว่ามองเห็นอยู่ไหม
 // ใช้แทน OCR เมื่อปุ่มเป็น HTML จริง (เช่น #bot-battery-saver) — เร็วกว่าและไม่ขึ้นกับขนาดหน้าต่าง/สีปุ่ม
-async function findElement(id) {
+// ปุ่มที่ไม่มี id ใช้ชื่อแทนที่กำหนดตายตัวไว้ตรงนี้ (ไม่รับ selector จากภายนอก)
+const ELEMENT_ALIASES = {
+  'wbw-enter': '#world-boss-status button[data-wbw-go="enter"]',
+  'minimap-coords': '#minimap-position .minimap-coords', // พิกัดตัวละคร "x,y" (ช่องละ 32 px) ใต้มินิแมป
+  'wm-zoom-out': '#world-window [data-wm-zoom="out"]', // ปุ่มซูมออกของ World Map (ซูมเข้าแล้วแผนที่ไกล ๆ อยู่นอกกรอบ)
+};
+// area-<id> = แผนที่ในหน้าต่าง World Map ของเกม เช่น area-lunar = Shattered Moon
+const aliasOf = (id) => ELEMENT_ALIASES[id] || (/^area-\w+$/.test(id) ? `.world-node[data-area="${id.slice(5)}"]` : null);
+// scroll = เลื่อนองค์ประกอบเข้ามาในกรอบก่อนวัด (ปุ่มในแผงที่เลื่อนได้ เช่น Bot Settings) — เลื่อนการแสดงผลเท่านั้น ไม่แก้ค่าในเกม
+async function findElement(id, scroll) {
   if (!/^[\w-]{1,64}$/.test(id || '')) throw new Error('invalid element id');
   const wc = gameView?.webContents;
   if (!wc || wc.isDestroyed()) throw new Error('เกมยังไม่พร้อม');
+  const find = aliasOf(id) ? `document.querySelector(${JSON.stringify(aliasOf(id))})` : `document.getElementById(${JSON.stringify(id)})`;
   return wc.executeJavaScript(`(() => {
-    const el = document.getElementById(${JSON.stringify(id)});
+    const el = ${find};
+    if (el && ${scroll ? 1 : 0}) el.scrollIntoView({ block: 'center' });
     if (!el) return { found: false };
     const r = el.getBoundingClientRect(), s = getComputedStyle(el);
     // ไม่ใช้ offsetParent: องค์ประกอบ position:fixed มี offsetParent = null แม้แสดงอยู่ (เคยทำให้ตรวจหน้าประหยัดพลังงานผิด)
     const visible = r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && s.opacity !== '0'
       && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
-    return { found: true, visible, text: el.textContent.trim().slice(0, 100), x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    return { found: true, visible, disabled: !!el.disabled, checked: el.checked === true, text: el.textContent.trim().slice(0, 100), x: r.left + r.width / 2, y: r.top + r.height / 2 };
   })()`);
 }
 
@@ -408,6 +424,51 @@ async function clickAt(params) {
   await send('mouseMoved', {});
   await send('mousePressed', { button: 'left', buttons: 1, clickCount: 1 });
   await send('mouseReleased', { button: 'left', buttons: 0, clickCount: 1 });
+}
+
+// ออกจากหน้าประหยัดพลังงาน: ลากปุ่ม .bs-unlock-knob ไปสุดราง (เกมต้องการ ≥ 92% ของราง และ ≥ 200 ms) — แตะ/กดคีย์ไม่ออก
+// เดินไปพิกัด x,y (หน่วยเดียวกับตัวเลขใต้มินิแมปของเกม = ช่องละ 32 px) โดยคลิกบนมินิแมป ("คลิกเพื่อเดิน" ของเกม เดินหลบสิ่งกีดขวางเอง)
+// w,h = ขนาดแผนที่เป็น px · คิดตำแหน่งคลิกจากกรอบที่มินิแมปแสดง (ซูมของเกม: localStorage pixelrpg.minimap-zoom ระดับ [1,1.5,2,3,4])
+// จุดอยู่นอกกรอบที่เห็น → คลิกขอบกรอบทางนั้น (เดินไปบางส่วน) แล้ว launcher สั่งซ้ำจนถึง · การคลิกนี้ทำให้เกมปิด Auto Play
+async function walkTo(params) {
+  const [x, y, w, h] = ['x', 'y', 'w', 'h'].map((k) => Number(params.get(k)));
+  if (![x, y, w, h].every((v) => Number.isInteger(v) && v >= 0 && v <= 100000) || !w || !h) throw new Error('invalid point');
+  const wc = gameView?.webContents;
+  if (!wc || wc.isDestroyed()) throw new Error('เกมยังไม่พร้อม');
+  const p = await wc.executeJavaScript(`((X, Y, W, H) => {
+    const sec = document.querySelector('section.minimap'), cv = document.getElementById('minimap'), c = document.querySelector('#minimap-position .minimap-coords');
+    if (!sec || !cv || !c) return { error: 'ไม่เจอมินิแมปของเกม' };
+    if (sec.classList.contains('collapsed')) return { error: 'มินิแมปถูกซ่อนอยู่ — กดแสดงมินิแมปในเกมก่อน' };
+    const m = c.textContent.match(/(\\d+)\\s*,\\s*(\\d+)/);
+    if (!m) return { error: 'อ่านพิกัดตัวละครไม่ได้' };
+    const big = sec.classList.contains('expanded') ? 1 : 0;
+    let zi = 0; try { zi = Number((localStorage.getItem('pixelrpg.minimap-zoom') || '').split(',')[big]) || 0; } catch {}
+    const te = [1, 1.5, 2, 3, 4][Math.max(0, Math.min(4, Math.round(zi)))];
+    const cl = (v, a, b) => Math.max(a, Math.min(b, v)), S = 256 / W, K = Math.round(256 * H / W), Q = 256 / te, Qh = K / te;
+    const re = cl((+m[1] + 0.5) * 32 * S - Q / 2, 0, 256 - Q), ge = cl((+m[2] + 0.5) * 32 * S - Qh / 2, 0, K - Qh);
+    const r = cv.getBoundingClientRect();
+    return { x: r.left + cl(((X + 0.5) * 32 * S - re) / Q, 0.03, 0.97) * r.width, y: r.top + cl(((Y + 0.5) * 32 * S - ge) / Qh, 0.03, 0.97) * r.height };
+  })(${x}, ${y}, ${w}, ${h})`);
+  if (p.error) throw new Error(p.error);
+  await clickAt(new URLSearchParams({ x: p.x, y: p.y }));
+}
+
+async function saverExit() {
+  const wc = gameView?.webContents;
+  if (!wc || wc.isDestroyed() || !wc.debugger.isAttached()) throw new Error('เกมยังโหลดไม่เสร็จ');
+  const p = await wc.executeJavaScript(`(() => { const s = document.getElementById('battery-saver');
+    const k = s && !s.hidden && s.querySelector('.bs-unlock-knob'), t = k && s.querySelector('.bs-unlock');
+    if (!k) return null; const a = k.getBoundingClientRect(), b = t.getBoundingClientRect();
+    return { x: a.left + a.width / 2, y: a.top + a.height / 2, to: b.right - 2 }; })()`);
+  if (!p) return;
+  const send = (type, x, extra) => wc.debugger.sendCommand('Input.dispatchMouseEvent', { type, x, y: p.y, ...extra });
+  await send('mouseMoved', p.x, {});
+  await send('mousePressed', p.x, { button: 'left', buttons: 1, clickCount: 1 });
+  for (let i = 1; i <= 10; i++) {
+    await new Promise((r) => setTimeout(r, 40));
+    await send('mouseMoved', p.x + (p.to - p.x) * i / 10, { button: 'left', buttons: 1 });
+  }
+  await send('mouseReleased', p.to, { button: 'left', buttons: 0, clickCount: 1 });
 }
 
 // ดาเมจที่ตัวเราตี (เก็บโดย damage-meter.js ในหน้าเกม) — คืนเฉพาะรายการใหม่กว่า since (เลขลำดับ)
@@ -476,7 +537,7 @@ function registerGlobalHide() {
 const actions = {
   pip: togglePiP, fullscreen: toggleFullscreen, refresh, mute: toggleMute, muteSet: setMute, focus,
   hide: () => setHidden(true), show: focus, toggleHide: toggleHidden, quit: () => app.quit(), tile,
-  title: setTitle, fps: setFps, key: pressKey, click: clickAt, dmgReset: resetDamage,
+  title: setTitle, fps: setFps, key: pressKey, click: clickAt, dmgReset: resetDamage, saverExit, walkTo,
 };
 
 function startControlServer() {
@@ -498,7 +559,8 @@ function startControlServer() {
     }
     if (req.method === 'GET' && /^\/element(\?|$)/.test(req.url)) {
       try {
-        return send(200, await findElement(new URL(req.url, 'http://127.0.0.1').searchParams.get('id')));
+        const q = new URL(req.url, 'http://127.0.0.1').searchParams;
+        return send(200, await findElement(q.get('id'), q.get('scroll') === '1'));
       } catch (err) {
         return send(400, { ok: false, error: String(err.message || err) });
       }
@@ -554,7 +616,7 @@ async function createApp() {
   gameView.webContents.on('did-finish-load', () => {
     layout();
     applyFrameRate();
-    if (gameView.webContents.getURL().startsWith(gameUrl)) { loads++; botText = null; inSaver = false; onlineCount = null; }
+    if (gameView.webContents.getURL().startsWith(gameUrl)) { loads++; botText = null; inSaver = false; onlineCount = null; wbAlive = false; area = null; }
   });
   gameView.webContents.setWindowOpenHandler(({ url }) => (url.startsWith('https://')
     ? { action: 'allow', overrideBrowserWindowOptions: { webPreferences: { session: gameSession, backgroundThrottling: false, sandbox: true } } }

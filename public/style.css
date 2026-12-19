@@ -102,14 +102,14 @@ button.primary { background: #2563eb; border-color: #2563eb; color: #fff; font-w
 button.primary:hover { background: #1d4ed8; border-color: #1d4ed8; }
 button.danger { background: transparent; border-color: rgba(239, 68, 68, 0.45); color: #fca5a5; }
 button.danger:hover { background: rgba(239, 68, 68, 0.15); border-color: var(--danger); }
-input[type=text], select {
+input[type=text], input[type=number], select {
   min-height: 34px; padding: 6px 10px;
   font: 15px var(--font); color: var(--text);
   background: var(--inset); border: 1px solid var(--line); border-radius: var(--radius-sm);
   transition: border-color 0.15s;
 }
-input[type=text]:hover, select:hover { border-color: var(--line-2); }
-input[type=text]:focus { outline: none; border-color: var(--accent-2); box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.25); }
+input[type=text]:hover, input[type=number]:hover, select:hover { border-color: var(--line-2); }
+input[type=text]:focus, input[type=number]:focus { outline: none; border-color: var(--accent-2); box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.25); }
 input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; cursor: pointer; }
 
 /* ---------- แถบคำสั่งทุกจอ ---------- */
@@ -193,6 +193,11 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; c
 .menu button.on { color: #bbf7d0; }
 .menu button.on::after { content: "✓"; margin-left: auto; }
 .menu .remove-btn { color: #fca5a5; }
+.menu .farm { display: flex; flex-direction: column; gap: 6px; padding: 4px 10px; font-size: 15px; }
+.menu .farm-h { color: var(--dim); }
+.menu .farm select { width: 100%; }
+.menu .farm-xy { display: flex; align-items: center; gap: 6px; }
+.menu .farm-xy input { width: 64px; }
 .menu hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
 .stats { width: 190px; font: 14px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stats .warn { color: var(--warn); }
