@@ -19,7 +19,7 @@ const MAX_INSTANCES = 50; // พอร์ตควบคุมใช้ 4401-445
 // 4 = มี GET /element (หาปุ่ม HTML จาก id — AFK ใช้แทน OCR), 5 = ชื่อหน้าต่างแสดงเวอร์ชัน launcher/client
 // 6 = /state มี loads/bot/saver (AFK อัตโนมัติหลังโหลดใหม่ + สถานะบอท), 7 = แก้การตรวจว่าแสดงอยู่ (องค์ประกอบ fixed)
 // 8 = ตัวนับดาเมจ (GET /damage, action dmgReset), 9 = ที่มาดาเมจ (summon/dot) + GET /damage-debug, 10 = สถิติฆ่ามอน (kills), 11 = EXP/silver ต่อเวลา (econ), 12 = แยกที่มาดาเมจ: ระเบิดคอมโบธาตุ / การ์ด, 13 = แก้ป้ายการ์ดผิด + ระเบิด/การ์ดไม่นับเป็นครั้งที่ตี, 14 = จำนวนคนออนไลน์ทั้งเซิร์ฟใน /state (online)
-const CLIENT_VERSION = 19; // 19 = ดันเจี้ยน: /state มี dg, GET /dungeons, action clickWorld, element dungeon-toggle/dkind-/dsrc-/dtab-tier/dgroup-/dg-leave · 17 = จุดฟาร์ม: /state มี pos/dead, action walkTo, element area-<id>/minimap-coords/wm-zoom-out · 18 = GET /maps (แผนที่ทั้งหมดจากเกม)
+const CLIENT_VERSION = 20; // 20 = /state มี dgDay (รอบดันที่ลงแล้ววันนี้) · 19 = ดันเจี้ยน: /state มี dg, GET /dungeons, action clickWorld, element dungeon-toggle/dkind-/dsrc-/dtab-tier/dgroup-/dg-leave · 17 = จุดฟาร์ม: /state มี pos/dead, action walkTo, element area-<id>/minimap-coords/wm-zoom-out · 18 = GET /maps (แผนที่ทั้งหมดจากเกม)
 const OUTDATED = 'จอนี้ยังใช้โค้ดหน้าต่างเกมรุ่นเก่า — ปิดจอแล้วเปิดใหม่ 1 ครั้ง';
 const FPS_CHOICES = [0, 20, 10, 5]; // เฟรมเรตเกมตอนซ่อน — 0 = ไม่จำกัด (ค่าเดิม)
 const ACTIONS = ['pip', 'fullscreen', 'refresh', 'mute', 'focus', 'hide', 'show', 'toggleHide', 'quit', 'dmgReset'];
@@ -48,6 +48,9 @@ const cleanFarm = (v) => (v && typeof v.area === 'string' && /^\w{1,32}$/.test(v
   ? { area: v.area, x: isXY(v.x) ? v.x : null, y: isXY(v.y) ? v.y : null, auto: v.auto === true } : null);
 const hasXY = (spot) => spot.x !== null && spot.y !== null;
 // ดันเจี้ยนอัตโนมัติ (ดูส่วน "ดันเจี้ยนอัตโนมัติ" ด้านล่าง)
+const DG_LIMIT = 10; // เกมให้ลง 10 รอบ/ดัน/วัน รีเซ็ตเที่ยงคืนเวลาไทย
+// รอบที่ลงแล้ววันนี้จาก /state dgDay = snapshot.self.depthsDay {day, depths, reef, …} (สูตรเดียวกับเกม: วันไม่ตรง = 0)
+const dgUsed = (day, k) => (day && day.day === new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10) ? Math.max(0, Number(day[k]) || 0) : 0);
 const DG_KINDS = ['depths', 'reef', 'grotto', 'wyrmcoil']; // = id แผนที่ตอนอยู่ในดันด้วย · Spire/Lantern/Clone Lab กติกาต่างกัน ยังไม่รองรับ
 const isDgArea = (a) => DG_KINDS.includes(a);
 const cleanDungeon = (v) => {
@@ -735,6 +738,8 @@ async function farmTick() {
       if (!st || (st.ver || 1) < CLIENT_VERSION) continue;
       if (st.loads !== farmLoads[n]) { if (n in farmLoads) farmReload.add(n); farmLoads[n] = st.loads; } // เห็นครั้งแรก = แค่จำไว้
       if (!st.area || !st.pos || st.area === WB_AREA || isDgArea(st.area) || st.saver) continue;
+      // อยู่นอกแผนที่ปกติบน World Map (กิจกรรม เช่น banner, ดัน, บอส) → ไม่ดึงกลับ
+      if (!((await getMaps(n)) || []).some((m) => m.id === st.area)) continue;
       if (st.wb && CONFIG.worldBoss.includes(n) && !quotaFull(n)) continue; // บอสโลกเปิด → ให้ระบบ World Boss ก่อน
       const here = st.area === spot.area, far = here && hasXY(spot) && Math.hypot(st.pos[0] - spot.x, st.pos[1] - spot.y) > FARM_DRIFT;
       if (here && !far && st.bot === 'running') farmReload.delete(n);
@@ -909,8 +914,12 @@ async function fightDungeon(n) {
 async function runDungeonJob(n) {
   const job = dgRuns[n];
   const set = CONFIG.dungeon[n];
-  const queue = set.mode === 'daily' ? DG_KINDS : Array(set.count).fill(set.kind);
+  // ลงเท่าที่โควตาวันนี้เหลือ (เกมนับใน depthsDay; null = ยังไม่เคยลง = 0 รอบ) · client เก่าไม่มี dgDay = ลงตามที่ตั้ง เกมกันเองถ้าครบ
+  const day = (await stateOf(n)).dgDay;
+  const left = (k) => DG_LIMIT - dgUsed(day, k);
+  const queue = set.mode === 'daily' ? DG_KINDS.filter((k) => left(k) > 0) : Array(Math.max(0, Math.min(set.count, left(set.kind)))).fill(set.kind);
   job.total = queue.length;
+  if (!queue.length) return set.mode === 'daily' ? 'วันนี้ลงครบทุกดันแล้ว' : 'วันนี้ลงดันนี้ครบ 10 รอบแล้ว';
   const name = (k) => (((dgCache || {}).kinds || []).find((x) => x.id === k) || { name: k }).name;
   const errors = [];
   for (const kind of queue) {

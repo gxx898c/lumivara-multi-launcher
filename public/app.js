@@ -188,7 +188,7 @@ function setRowState(n, st) {
   const botHtml = bot === 'running' ? '<span class="bot on" title="Auto Play ทำงานอยู่">▶</span> '
     : bot === 'stopped' ? '<span class="bot ' + (botAlerts.has(n) ? 'alert' : 'off') + '" title="Auto Play หยุดอยู่' + (botAlerts.has(n) ? ' — เพิ่งหยุดจากที่เคยทำงาน' : '') + '">■</span> ' : '';
   const afk = st.autoAfkLast, wb = st.worldBossLast, farm = st.farmLast, dg = st.dungeonLast;
-  if (dgDialog.open && dgDialog.dataset.n === String(n)) showDgStatus(dg);
+  if (dgDialog.open && dgDialog.dataset.n === String(n)) { showDgStatus(dg); showDgLeft(st.dgDay); }
   nums.innerHTML = botHtml + (st.saver ? '<span title="อยู่หน้าประหยัดพลังงาน (Battery saver)">🌙</span> ' : '')
     + st.mem + ' MB · CPU ' + st.cpu + '%'
     + (st.recovering ? ' · <span class="warn">กำลังกู้คืน…</span>' : st.recoveries ? ' · <span class="warn">กู้คืน ' + st.recoveries + '</span>' : '')
@@ -433,6 +433,15 @@ function showDgStatus(dg) {
   $('dgStatus').classList.toggle('warn', !!dg && !dg.ok);
   $('dgStop').disabled = !(dg && dg.run);
 }
+// รอบที่เหลือวันนี้ต่อดัน จาก dgDay ของจอ (client v20) — สูตรเดียวกับเกม: วันที่ไม่ใช่วันนี้ (เวลาไทย) = ยังไม่ได้ลง · ไม่มีข้อมูล = ไม่โชว์
+function showDgLeft(day) { // undefined = client เก่า (ไม่โชว์) · null = ยังไม่เคยลง
+  const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+  $('dgTiers').querySelectorAll('.dg-left').forEach((el) => {
+    const used = day && day.day === today ? Math.max(0, Number(day[el.dataset.kind]) || 0) : 0;
+    el.textContent = day !== undefined ? 'วันนี้เหลือ ' + Math.max(0, 10 - used) + '/10' : '';
+    el.classList.toggle('warn', !!day && used >= 10);
+  });
+}
 // แท็บ: ลงดันเดียว = เห็นแค่ดันที่เลือก + ระดับของดันนั้น + จำนวนรอบ · Daily = ระดับของทุกดัน (ค่าที่ตั้งไว้ไม่หายเมื่อสลับ)
 function dgMode() {
   const one = dgDialog.querySelector('[name=dgMode]:checked').value === 'count';
@@ -472,7 +481,10 @@ async function openDungeon(n) {
     }
     sel.value = (set.tiers || {})[k.id] || '';
     lab.dataset.kind = k.id;
-    lab.append('ระดับของ ' + k.name, sel);
+    const left = document.createElement('small');
+    left.className = 'dg-left';
+    left.dataset.kind = k.id;
+    lab.append('ระดับของ ' + k.name, left, sel);
     box.appendChild(lab);
   }
   dgMode();

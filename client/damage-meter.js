@@ -127,6 +127,7 @@
       if (typeof me.x === 'number' && typeof me.y === 'number') d.self = [me.x, me.y];
       if ('depths' in me) d.depths = me.depths ? { ...(d.depths || {}), ...me.depths } : null; // ส่งมาบางส่วนได้ จึงรวมกับค่าเดิม
       if (typeof me.area === 'string' && !/^(depths|reef|grotto|wyrmcoil)$/.test(me.area)) d.depths = null;
+      if (me.depthsDay) d.depthsDay = me.depthsDay; // รอบดันที่ลงแล้ววันนี้ ส่งมาเฉพาะตอนเปลี่ยน
     }
     for (const [id, ...fields] of msg.es || []) { shapes[id] = fields; d.shapes[id] = fields; }
     const fxPts = new Map(); // "x,y" → ชนิดการ์ด จาก cardFx ของเราในชุดนี้

@@ -18,7 +18,7 @@ const FPS_CHOICES = [0, 20, 10, 5]; // 0 = ไม่จำกัด (เหม�
 let hiddenFps = FPS_CHOICES.includes(Number(arg('hidden-fps'))) ? Number(arg('hidden-fps')) : 0;
 // เวอร์ชันโค้ดหน้าต่างเกม — เพิ่มทุกครั้งที่เพิ่ม/เปลี่ยนคำสั่ง ให้ตรงกับ CLIENT_VERSION ใน server.js
 // launcher ใช้เทียบว่าจอที่เปิดอยู่ต้องปิด-เปิดใหม่เพื่อใช้โค้ดใหม่หรือไม่
-const CLIENT_VERSION = 19;
+const CLIENT_VERSION = 20;
 // ชื่อบนแถบหน้าต่าง/taskbar = ชื่อจอ + เวอร์ชัน (launcher ที่เปิดหน้าต่างนี้ ส่งมาทาง --lv-launcher-version) ไว้เทียบเวลามีปัญหา
 // เช่น "Main — Launcher v1.1.0 · build a7de5d4 · client v5" · แถบ PiP ใช้แค่ชื่อจอ (พื้นที่เล็ก)
 const launcherVersion = arg('launcher-version').replace(/[\x00-\x1f\x7f]/g, '').slice(0, 80);
@@ -40,8 +40,9 @@ let recoveries = 0, recovering = false, retryTimer, lastPong = Date.now();
 // bot = ข้อความ #bot-status ("Running"/"Stopped") · saver = อยู่หน้าประหยัดพลังงาน (#battery-saver แสดงอยู่)
 // wb = World Boss เปิดอยู่ (เกมใส่คลาส world-boss-alive ให้ปุ่ม #world-boss-button เอง ตามข้อมูล /api/world-boss)
 // area = แผนที่ปัจจุบันจาก snapshot.self.area ("breach" = มิติ World Boss)
+// dgDay = รอบดันที่ลงแล้ววันนี้ (snapshot.self.depthsDay = {day: 'YYYY-MM-DD' เวลาไทย, depths: n, reef: n, …}, เกมให้ 10 รอบ/ดัน/วัน)
 // dg = สถานะดันเจี้ยนตอนอยู่ข้างใน (จาก snapshot.self.depths ที่ damage-meter.js เก็บไว้) { ends วินาทีที่เหลือ, me: [x, y] ตัวละคร px, chests: [{room, tier, x, y, opened, locked, short}] }
-let loads = 0, botText = null, inSaver = false, onlineCount = null, wbAlive = false, area = null, pos = null, dead = false, dg = null;
+let loads = 0, botText = null, inSaver = false, onlineCount = null, wbAlive = false, area = null, pos = null, dead = false, dg = null, dgDay = null;
 // หมายเหตุ: ห้ามใช้ offsetParent ตรวจว่าแสดงอยู่ — องค์ประกอบ position:fixed (เช่น #battery-saver ที่คลุมทั้งจอ) มี offsetParent เป็น null เสมอ
 const GAME_PROBE = `(() => { const s = document.getElementById('bot-status'), b = document.getElementById('battery-saver');
   const shown = (e) => { if (!e) return false; const r = e.getBoundingClientRect(), c = getComputedStyle(e);
@@ -50,7 +51,8 @@ const GAME_PROBE = `(() => { const s = document.getElementById('bot-status'), b 
   const c = document.querySelector('#minimap-position .minimap-coords'), m = c && c.textContent.match(/(\\d+)\\s*,\\s*(\\d+)/);
   return [s ? s.textContent.trim() : null, shown(b), d ? d.online : null, !!w && w.classList.contains('world-boss-alive'), d && d.area || null,
     m ? [+m[1], +m[2]] : null, shown(document.getElementById('revive-button')),
-    d && d.depths ? { ends: d.depths.ends, me: d.self, chests: (d.depths.chests || []).map((c) => ({ room: c.room, tier: c.tier, x: c.x, y: c.y, opened: !!c.opened, locked: !!c.locked, short: c.short || 0 })) } : null]; })()`;
+    d && d.depths ? { ends: d.depths.ends, me: d.self, chests: (d.depths.chests || []).map((c) => ({ room: c.room, tier: c.tier, x: c.x, y: c.y, opened: !!c.opened, locked: !!c.locked, short: c.short || 0 })) } : null,
+    d && d.depthsDay || null]; })()`;
 const popups = new Set();
 const allWindows = () => [normalWindow, pipWindow, ...popups].filter((w) => w && !w.isDestroyed());
 const allContents = () => [gameView?.webContents, pipBar?.webContents, ...Array.from(popups, (w) => w.webContents)].filter((c) => c && !c.isDestroyed());
@@ -65,7 +67,7 @@ function metrics() {
 function state() {
   return {
     ver: CLIENT_VERSION, title, hidden, muted: userMuted, pip: !!pipWindow, recoveries, recovering,
-    loads, bot: botText ? botText.toLowerCase() : null, saver: inSaver, online: onlineCount, wb: wbAlive, area, pos, dead, dg,
+    loads, bot: botText ? botText.toLowerCase() : null, saver: inSaver, online: onlineCount, wb: wbAlive, area, pos, dead, dg, dgDay,
     fullscreen: !!normalWindow && !normalWindow.isDestroyed() && normalWindow.isFullScreen(),
     ...metrics(),
   };
@@ -328,7 +330,7 @@ function watchHealth(wc) {
       wc.forcefullyCrashRenderer(); // → render-process-gone → recover()
       return;
     }
-    wc.executeJavaScript(GAME_PROBE).then(([bot, saver, online, wb, ar, p, dd, g]) => { lastPong = Date.now(); botText = bot; inSaver = saver; onlineCount = online; wbAlive = wb; area = ar; pos = p; dead = dd; dg = g; }, () => {});
+    wc.executeJavaScript(GAME_PROBE).then(([bot, saver, online, wb, ar, p, dd, g, gd]) => { lastPong = Date.now(); botText = bot; inSaver = saver; onlineCount = online; wbAlive = wb; area = ar; pos = p; dead = dd; dg = g; dgDay = gd; }, () => {});
   }, 5000);
 }
 

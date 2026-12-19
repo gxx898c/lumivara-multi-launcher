@@ -340,8 +340,9 @@ body.loading { opacity: 0; }
 .dg-tiers label { justify-content: space-between; flex-wrap: nowrap; }
 .dg-dialog .dg-note { margin: 0 0 8px; }
 .dg-tiers select { width: 260px; flex: none; }
+.dg-left { margin-left: auto; color: var(--muted); font-size: 13px; white-space: nowrap; }
 .dg-time input { padding: 4px 8px; color: var(--text); background: var(--inset); border: 1px solid var(--line-2); border-radius: 7px; color-scheme: dark; }
 .dg-note, .dg-time small { color: var(--muted); font-size: 13px; }
 .dg-status { min-height: 1.5em; margin: 6px 0; font-size: 14px; }
-.dg-status.warn { color: var(--warn); }
+.dg-status.warn, .dg-left.warn { color: var(--warn); }
 .dg-btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
