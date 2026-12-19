@@ -156,6 +156,13 @@ function setRowState(n, st) {
   row.querySelector('[data-act="mute"]').textContent = st && st.muted ? 'เปิดเสียง' : 'ปิดเสียง';
   row.querySelector('.backup-btn').disabled = !!st;
   row.querySelector('.remove-btn').disabled = !!st; // ลบได้เฉพาะตอนปิดจอ
+  if (st && typeof st.paused === 'boolean') { if (st.paused) paused.add(n); else paused.delete(n); }
+  const isPz = paused.has(n);
+  row.classList.toggle('paused', isPz);
+  row.querySelector('.pause-tag').hidden = !isPz;
+  const pb = row.querySelector('.pause-btn');
+  pb.classList.toggle('paused', isPz);
+  pb.textContent = isPz ? '▶ เริ่ม auto' : '⏸ หยุด auto';
   // เวอร์ชันโค้ดหน้าต่างเกมของจอนี้ (ขวาของชื่อจอ) — สีส้มถ้าเก่ากว่าที่ launcher ต้องการ
   const ver = row.querySelector('.ver');
   ver.textContent = st ? 'v' + (st.ver || 1) : '';
@@ -175,14 +182,26 @@ function setRowState(n, st) {
       : mode === 'outdated' ? '<button class="update-btn" title="จอนี้เปิดไว้ก่อนอัปเดต ยังใช้โค้ดหน้าต่างเกมรุ่นเก่า — คลิกเพื่อปิดแล้วเปิดใหม่ให้อัตโนมัติ (ข้อมูลล็อกอินไม่หาย)">⟳ ปิด-เปิดใหม่</button> · '
       : '';
   }
-  if (!st) { row.querySelector('.live').textContent = ''; nums.textContent = ''; stats.title = ''; botAlerts.delete(n); lastBot[n] = null; row.classList.remove('bot-alert'); return; }
+  if (!st) {
+    if (prevSt[n] && !expectClose.has(n) && !restarting.has(n)) notify('จอ "' + nameOf(n) + '" ปิดไปเอง');
+    delete prevSt[n]; expectClose.delete(n);
+    row.querySelector('.live').textContent = ''; nums.textContent = ''; stats.title = ''; botAlerts.delete(n); lastBot[n] = null; row.classList.remove('bot-alert'); return;
+  }
   // สถานะบอท (Auto Play) จาก #bot-status ในเกม: ▶ ทำงาน · ■ หยุด (แดง = เพิ่งหยุดจากที่เคยทำงาน → แจ้งเตือน) · 🌙 หน้าประหยัดพลังงาน
   const bot = st.bot;
-  if (lastBot[n] === 'running' && bot === 'stopped') {
+  if (lastBot[n] === 'running' && bot === 'stopped' && !isPz) { // จอที่หยุด auto อยู่ = ผู้ใช้คุมเอง ไม่ต้องแจ้ง
     botAlerts.add(n);
-    log('⚠ บอทจอ "' + nameOf(n) + '" หยุดทำงาน (' + new Date().toLocaleTimeString('th-TH') + ')');
+    notify('บอทจอ "' + nameOf(n) + '" หยุดทำงาน');
   }
-  if (bot === 'running') botAlerts.delete(n);
+  if (bot === 'running' || isPz) botAlerts.delete(n);
+  // แจ้งเฉพาะตอนสถานะเปลี่ยน (รอบแรกที่เห็นจอ = แค่จำไว้)
+  const pv = prevSt[n], dgf = st.dungeonLast;
+  if (pv) {
+    if (st.dead && !pv.dead) notify('ตัวละครจอ "' + nameOf(n) + '" ตาย');
+    if (st.recovering && !pv.recovering) notify('จอ "' + nameOf(n) + '" ค้าง กำลังกู้คืน');
+    if (dgf && !dgf.ok && dgf.at !== pv.dgAt && /ตั๋ว|Ticket|Silver/.test(dgf.msg)) notify('จอ "' + nameOf(n) + '" ลงดันไม่ได้: ' + dgf.msg);
+  }
+  prevSt[n] = { dead: !!st.dead, recovering: !!st.recovering, dgAt: dgf && dgf.at };
   if (bot) lastBot[n] = bot;
   row.classList.toggle('bot-alert', botAlerts.has(n)); // แดง = บอทเพิ่งหยุด
   const botHtml = bot === 'running' ? '<span class="bot on" title="Auto Play ทำงานอยู่">▶</span> '
@@ -213,6 +232,38 @@ let lastOpenKey = '';
 
 // แจ้งเตือนบอทหยุด: จอที่ Auto Play เพิ่งเปลี่ยนจากทำงาน → หยุด (หายเมื่อกลับมาทำงานหรือปิดจอ) · แสดงจำนวนในชื่อแท็บเบราว์เซอร์ด้วย
 const lastBot = {}, botAlerts = new Set();
+const paused = new Set(); // จอที่หยุด auto อยู่ (ตั้งจาก cfg.paused แล้วซิงก์จาก /status)
+const prevSt = {}, expectClose = new Set(); // สถานะรอบก่อนของแต่ละจอ / จอที่ผู้ใช้สั่งปิดเอง (ไม่แจ้งว่าปิดไปเอง)
+
+// --- แจ้งเตือน: Notification API + เสียง WebAudio (ไม่มีไฟล์เสียง) · เปิด/ปิดใน "ตั้งค่า" เก็บใน localStorage
+const notif = { on: lsGet('lumivaraNotify') === '1', sound: lsGet('lumivaraSound') === '1' };
+let audioCtx = null;
+function beep() {
+  try {
+    audioCtx = audioCtx || new AudioContext();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.frequency.value = 880; g.gain.value = 0.15;
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + 0.25);
+  } catch (_) {}
+}
+function notify(text) {
+  log('⚠ ' + text + ' (' + new Date().toLocaleTimeString('th-TH') + ')');
+  if (notif.sound) beep();
+  if (notif.on && window.Notification && Notification.permission === 'granted') new Notification('Lumivara Multi-Launcher', { body: text });
+}
+function showNotifInfo() {
+  $('notifInfo').textContent = !window.Notification ? 'เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือน'
+    : notif.on && Notification.permission === 'denied' ? 'เบราว์เซอร์ไม่อนุญาตการแจ้งเตือน — เปิดได้ที่ไอคอนข้างช่อง URL แล้วโหลดหน้าใหม่' : '';
+}
+function setPaused(n, on) {
+  return post('/pause/' + n, { on }).then((data) => {
+    if (!data.ok) return log(data.error);
+    if (on) paused.add(n); else paused.delete(n);
+    log(on ? 'จอที่ ' + n + ' หยุด auto ชั่วคราว (ฟาร์ม/World Boss/ดัน/AFK) — กดอีกครั้งให้ทำงานต่อ' : 'จอที่ ' + n + ' กลับมาทำงานอัตโนมัติตามที่ตั้งไว้');
+    refreshStatus();
+  }).catch(fail);
+}
 const BASE_TITLE = document.title;
 function updateAlertTitle() {
   document.title = (botAlerts.size ? '(🔴 ' + botAlerts.size + ' บอทหยุด) ' : '') + BASE_TITLE;
@@ -356,8 +407,10 @@ rowList.addEventListener('click', (e) => {
   const n = rowOf(btn).dataset.n;
   const menu = btn.closest('.menu');
   if (menu) menu.hidePopover(); // กดคำสั่งในเมนูแล้วปิดเมนู
-  if (btn.classList.contains('toggle-btn')) {
-    if (btn.dataset.state === 'open') instanceAction(n, 'quit');
+  if (btn.classList.contains('pause-btn') || btn.classList.contains('pause-tag')) {
+    setPaused(n, !paused.has(n));
+  } else if (btn.classList.contains('toggle-btn')) {
+    if (btn.dataset.state === 'open') { expectClose.add(n); instanceAction(n, 'quit'); }
     else openInstance(n);
   } else if (btn.classList.contains('backup-btn')) {
     backup(n, btn);
@@ -846,8 +899,30 @@ $('tileAll').addEventListener('click', () => post('/tile-all', { display: displa
   refreshStatus();
 }).catch(fail));
 
+$('pauseAll').addEventListener('click', () => {
+  const on = ![...rowList.children].every((r) => paused.has(r.dataset.n)); // มีจอที่ยังทำงานอยู่ → หยุดทั้งหมด ไม่งั้นเริ่มทั้งหมด
+  post('/pause-all', { on }).then(() => {
+    log(on ? 'หยุด auto ทุกจอแล้ว' : 'ให้ทุกจอทำงานอัตโนมัติต่อแล้ว');
+    return get('/config').then((cfg) => { paused.clear(); (cfg.paused || []).forEach((n) => paused.add(String(n))); refreshStatus(); });
+  }).catch(fail);
+});
+
+$('cfgNotify').checked = notif.on;
+$('cfgSound').checked = notif.sound;
+$('cfgNotify').addEventListener('change', (e) => {
+  notif.on = e.target.checked; lsSet('lumivaraNotify', notif.on ? '1' : '');
+  if (notif.on && window.Notification && Notification.permission === 'default') Notification.requestPermission().then(showNotifInfo); // ขออนุญาตตอนผู้ใช้ติ๊กเท่านั้น
+  else showNotifInfo();
+});
+$('cfgSound').addEventListener('change', (e) => {
+  notif.sound = e.target.checked; lsSet('lumivaraSound', notif.sound ? '1' : '');
+  if (notif.sound) { audioCtx = audioCtx || new AudioContext(); beep(); } // เสียงทดสอบ + ปลดล็อกเสียงด้วยการคลิก
+});
+showNotifInfo();
+
 $('quitAll').addEventListener('click', () => {
   if (!confirm('ปิดเกมทุกจอ?')) return;
+  openNow.forEach((n) => expectClose.add(n));
   post('/quit-all').then(() => { log('ปิดทุกจอแล้ว'); refreshStatus(); }).catch(fail);
 });
 
@@ -876,6 +951,7 @@ get('/config')
     const lv = cfg.launcher || {};
     $('appVersion').textContent = 'Launcher v' + (lv.version || '?') + (lv.build ? ' · build ' + lv.build : '') + ' · client v' + clientVersion;
     fillSettings(cfg);
+    (cfg.paused || []).forEach((n) => paused.add(String(n)));
     for (const n of cfg.order) addRow(n, cfg);
     setView(lsGet('lumivaraView') || (lsGet('lumivaraDmgOpen') === '1' ? 'stats' : 'screens'));
     document.body.classList.remove('loading'); // แสดงหน้าเมื่อแถวครบแล้ว — ไม่เห็นหน้าว่างแล้วแถวเด้งเข้ามา

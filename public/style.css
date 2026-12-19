@@ -120,18 +120,18 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; c
 }
 .bar label { display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 15px; color: var(--muted); cursor: pointer; }
 .bar-gap { flex: 1; }
+.bar-sep { align-self: stretch; width: 1px; margin: 2px 4px; background: var(--line-2); } /* คั่นกลุ่มคำสั่ง: เปิด | จัดเรียง/ซ่อน/เสียง/หยุด auto | ปิด */
 #updateAll { background: rgba(245, 158, 11, 0.15); border-color: rgba(245, 158, 11, 0.55); color: #fcd34d; }
 #updateAll:hover { background: rgba(245, 158, 11, 0.25); }
 #log { min-height: 0; font-size: 15px; color: #86efac; }
 #log:empty { display: none; }
 
 /* ---------- รายการจอ (การ์ดละ 1 จอ) ---------- */
-.rows { display: flex; flex-direction: column; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+.rows { display: flex; flex-direction: column; gap: 8px; padding-bottom: 2px; }
 #rowList { display: flex; flex-direction: column; gap: 6px; }
 .row {
   position: relative;
-  display: flex; flex-wrap: nowrap; align-items: center; gap: 8px;
-  width: max-content; min-width: 100%;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; /* ไม่เลื่อนแนวนอน: จอแคบ → ขึ้นบรรทัดที่สอง */
   padding: 6px 10px 6px 10px;
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
   transition: border-color 0.2s, background 0.2s;
@@ -139,10 +139,17 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; c
 .row::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: #334155; transition: background 0.2s; }
 .row.is-open { background: #1d2128; border-color: rgba(34, 197, 94, 0.3); }
 .row.is-open::before { background: var(--accent); }
+.row.paused { border-color: rgba(245, 158, 11, 0.55); }
+.row.paused::before { background: var(--warn); }
+.pause-tag { color: var(--warn); border-color: rgba(245, 158, 11, 0.55); font-weight: 700; }
+.ctrls button.pause-btn.paused { color: var(--warn); background: rgba(245, 158, 11, 0.14); border-color: rgba(245, 158, 11, 0.5); }
 .row.bot-alert { border-color: rgba(239, 68, 68, 0.55); }
 .row.bot-alert::before { background: var(--danger); }
 .row:hover { border-color: var(--line-2); }
 .row > * { flex: none; }
+.row > .title-input, .row > .folder, .row > .stats { flex: 0 1 auto; min-width: 0; }
+.row > .stats { flex: 1 1 0; min-width: 110px; }
+.row.is-open .pause-tag { display: none; } /* จอเปิด: ปุ่ม ⏸ ใน .ctrls ทำหน้าที่เดียวกัน */
 .row button { min-height: 34px; padding: 5px 11px; font-size: 15px; }
 .handle { min-height: 32px; padding: 4px 2px !important; background: transparent !important; border: none !important; color: var(--dim); cursor: grab; }
 .handle .i { width: 18px; height: 18px; fill: currentColor; stroke: none; }
@@ -156,19 +163,19 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; c
 }
 .row.is-open .num { color: #bbf7d0; border-color: rgba(34, 197, 94, 0.4); }
 /* ช่องชื่อกว้างคงที่ ~16 ตัวอักษร (ทุกแถวเท่ากัน คอลัมน์ตรงกัน) — ที่ว่างที่เหลือไปอยู่ก่อนปุ่มคุมด้านขวา */
-.row > .title-input { width: 16ch; font-weight: 600; background: transparent; border-color: transparent; }
+.row > .title-input { width: 11ch; font-weight: 600; background: transparent; border-color: transparent; }
 .row > .title-input:hover { background: var(--inset); border-color: var(--line); }
 .row > .title-input:focus { background: var(--inset); }
-.ver { width: 36px; font: 13px var(--mono); color: var(--dim); text-align: center; cursor: help; }
+.ver { width: 30px; font: 13px var(--mono); color: var(--dim); text-align: center; cursor: help; }
 .ver.old { color: var(--warn); font-weight: 700; }
-.folder { width: 118px; font-size: 14px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: help; }
+.folder { width: 92px; font-size: 14px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: help; }
 .toggle-btn { width: 62px; font-weight: 600; background: rgba(34, 197, 94, 0.15) !important; border-color: rgba(34, 197, 94, 0.5) !important; color: #bbf7d0 !important; }
 .toggle-btn:hover { background: rgba(34, 197, 94, 0.28) !important; }
 .toggle-btn.btn-close { background: transparent !important; border-color: rgba(239, 68, 68, 0.45) !important; color: #fca5a5 !important; }
 .toggle-btn.btn-close:hover { background: rgba(239, 68, 68, 0.15) !important; }
 /* ปุ่มคุมหน้าต่าง = กลุ่มปุ่มติดกัน */
 .ctrls { margin-left: auto; display: flex; flex-wrap: nowrap; padding: 2px; gap: 2px; background: var(--inset); border: 1px solid var(--line); border-radius: 10px; }
-.ctrls button { border-color: transparent; background: transparent; border-radius: 7px; }
+.ctrls button { padding: 5px 7px; border-color: transparent; background: transparent; border-radius: 7px; }
 .ctrls button:hover:not(:disabled) { background: var(--panel-2); }
 .ctrls button.on { background: rgba(34, 197, 94, 0.16); border-color: rgba(34, 197, 94, 0.45); }
 .ctrls button:disabled { background: transparent; border-color: transparent; }
@@ -201,7 +208,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; c
 .menu .farm-xy { display: flex; align-items: center; gap: 6px; }
 .menu .farm-xy input { width: 84px; }
 .menu hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
-.stats { width: 190px; font: 14px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stats { padding-left: 12px; border-left: 1px solid var(--line-2); font: 13px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stats .warn { color: var(--warn); }
 .stats .bot.on { color: var(--accent); }
 .stats .bot.off { color: var(--dim); }
@@ -260,7 +267,7 @@ kbd { font: 13px Consolas, monospace; color: #fde68a; background: var(--inset); 
 .view { display: flex; flex-direction: column; gap: 14px; }
 
 /* ตัวเลขสดในแถวจอ: DPS · EXP/ชม. · Silver/นาที */
-.live { display: flex; gap: 10px; width: 270px; margin-left: 6px; font-size: 13px; color: var(--dim); white-space: nowrap; }
+.live { display: flex; gap: 10px; width: auto; margin-left: 4px; padding: 0 12px; border-left: 1px solid var(--line-2); gap: 8px; font-size: 13px; color: var(--dim); white-space: nowrap; }
 .live b { font-size: 15px; font-weight: 600; color: var(--text); }
 .live span:nth-child(1) b { color: var(--accent-2); }
 .live span:nth-child(3) b { color: #fbbf24; }

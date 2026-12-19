@@ -31,6 +31,7 @@ const DEFAULT_CONFIG = {
   titles: {}, autoStart: [], hiddenFps: 0,
   autoAfk: [], // จอที่ให้เข้าหน้าประหยัดพลังงานเองทุกครั้งที่เกมโหลดใหม่ (เปิด/รีเฟรช/กู้คืน)
   worldBoss: [], // จอที่ให้เข้า World Boss เองเมื่อบอสเปิด
+  paused: [], // จอที่กด "หยุด auto" ชั่วคราว — farm/World Boss/ดัน/AFK อัตโนมัติไม่ยุ่งกับจอนี้ (ค่าที่ตั้งไว้ไม่หาย)
   dungeon: {}, // ดันเจี้ยนอัตโนมัติต่อจอ { "N": { mode: count|daily, kind, count, tiers: {kind: map}, time: "HH:MM"|'', ran } }
   farm: {}, // จุดฟาร์มต่อจอ { "N": { area, x, y, auto } } — area = id แผนที่ในเกม (เช่น lunar), x,y = พิกัดใต้มินิแมป
   dataDirs: {}, // โฟลเดอร์ข้อมูลเฉพาะจอ เช่น { "6": "saved\\Instance6" } — ไม่ระบุ = <instancesDir>\InstanceN
@@ -89,6 +90,7 @@ function loadConfig() {
       autoStart: Array.isArray(parsed.autoStart) ? [...new Set(parsed.autoStart.filter(isScreen))].sort((a, b) => a - b) : [],
       autoAfk: Array.isArray(parsed.autoAfk) ? [...new Set(parsed.autoAfk.filter(isScreen))].sort((a, b) => a - b) : [],
       worldBoss: Array.isArray(parsed.worldBoss) ? [...new Set(parsed.worldBoss.filter(isScreen))].sort((a, b) => a - b) : [],
+      paused: Array.isArray(parsed.paused) ? [...new Set(parsed.paused.filter(isScreen))].sort((a, b) => a - b) : [],
       farm: Object.fromEntries(Object.entries(parsed.farm && typeof parsed.farm === 'object' ? parsed.farm : {})
         .filter(([k]) => isScreen(Number(k))).map(([k, v]) => [k, cleanFarm(v)]).filter(([, v]) => v)),
       dungeon: Object.fromEntries(Object.entries(parsed.dungeon && typeof parsed.dungeon === 'object' ? parsed.dungeon : {})
@@ -114,6 +116,7 @@ function updateConfig(patch) {
   saveConfig(CONFIG);
 }
 
+const isPaused = (n) => CONFIG.paused.includes(n);
 const titleOf = (n) => CONFIG.titles[n] || `Lumivara #${n}`;
 
 function resolveExePath() {
@@ -384,7 +387,7 @@ async function autoAfkTick() {
   autoAfkTicking = true;
   try {
     for (const n of CONFIG.autoAfk) {
-      if (!isActive(n) || afkRunning.has(n)) continue;
+      if (!isActive(n) || afkRunning.has(n) || isPaused(n)) continue;
       const st = await callInstance(n, 'GET', '/state');
       if (!st || (st.ver || 1) < CLIENT_VERSION) { delete afkSeen[n]; delete afkDue[n]; continue; }
       const loads = st.loads || 0;
@@ -560,7 +563,7 @@ async function worldBossTick() {
   wbTicking = true;
   try {
     for (const n of CONFIG.worldBoss) {
-      if (!isActive(n) || wbRunning.has(n)) continue;
+      if (!isActive(n) || wbRunning.has(n) || isPaused(n)) continue;
       const st = await callInstance(n, 'GET', '/state');
       if (!st || (st.ver || 1) < CLIENT_VERSION || isDgArea(st.area)) continue; // ในดันเจี้ยนเข้ามิติบอสไม่ได้
       const inside = st.area === WB_AREA;
@@ -733,7 +736,7 @@ async function farmTick() {
   try {
     for (const [k, spot] of Object.entries(CONFIG.farm)) {
       const n = Number(k);
-      if (!spot.auto || !isActive(n) || farmRunning.has(n) || wbRunning.has(n) || wbWasIn[n] || dgRuns[n]) continue;
+      if (!spot.auto || !isActive(n) || isPaused(n) || farmRunning.has(n) || wbRunning.has(n) || wbWasIn[n] || dgRuns[n]) continue;
       const st = await callInstance(n, 'GET', '/state');
       if (!st || (st.ver || 1) < CLIENT_VERSION) continue;
       if (st.loads !== farmLoads[n]) { if (n in farmLoads) farmReload.add(n); farmLoads[n] = st.loads; } // เห็นครั้งแรก = แค่จำไว้
@@ -971,7 +974,7 @@ async function dungeonTick() {
   const now = new Date(Date.now() + 7 * 3600e3).toISOString().slice(11, 16), day = thaiDay();
   for (const [k, set] of Object.entries(CONFIG.dungeon)) {
     const n = Number(k);
-    if (!set.time || set.ran === day || now < set.time || !isActive(n) || dgRuns[n]) continue;
+    if (!set.time || set.ran === day || now < set.time || !isActive(n) || isPaused(n) || dgRuns[n]) continue;
     const st = await callInstance(n, 'GET', '/state');
     if (!st || (st.ver || 1) < CLIENT_VERSION) continue;
     updateConfig({ dungeon: { ...CONFIG.dungeon, [k]: { ...set, ran: day } } });
@@ -1160,6 +1163,7 @@ const server = http.createServer(async (req, res) => {
   try {
     if (req.method === 'GET' && req.url === '/status') {
       const status = await getStatusSnapshot();
+      for (const n of Object.keys(status)) if (status[n]) status[n].paused = isPaused(Number(n)); // หน้าเว็บซิงก์ปุ่ม "หยุด auto"
       for (const n of Object.keys(status)) if (status[n] && autoAfkLast[n]) status[n].autoAfkLast = autoAfkLast[n]; // ผล AFK อัตโนมัติล่าสุด
       for (const n of Object.keys(status)) if (status[n] && worldBossLast[n]) status[n].worldBossLast = worldBossLast[n]; // ผล World Boss ล่าสุด
       for (const n of CONFIG.worldBoss) if (status[n]) status[n].worldBossQuota = quotaOf(n);
@@ -1190,7 +1194,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method !== 'POST') return sendJson(res, 404, { ok: false, error: 'not found' });
 
     // คำสั่งที่ระบุจอ: /<คำสั่ง>/<n> หรือ /instance/<n>/<action>
-    const screenMatch = req.url.match(/^\/(launch|title|autostart|autoafk|worldboss|farm|farmgo|dungeon|dungeongo|dungeonstop|backup|key|afk|restart|dmgdebug|remove)\/(\d+)$/);
+    const screenMatch = req.url.match(/^\/(launch|title|autostart|autoafk|worldboss|farm|farmgo|dungeon|dungeongo|dungeonstop|pause|backup|key|afk|restart|dmgdebug|remove)\/(\d+)$/);
     const actionMatch = req.url.match(/^\/instance\/(\d+)\/(\w+)$/);
     const n = Number((screenMatch || actionMatch || [])[screenMatch ? 2 : 1]);
     if ((screenMatch || actionMatch) && !isActive(n)) {
@@ -1233,7 +1237,7 @@ const server = http.createServer(async (req, res) => {
           const drop = (list) => list.filter((x) => x !== n);
           updateConfig({
             removed: [...CONFIG.removed, n].sort((a, b) => a - b),
-            order: drop(CONFIG.order), autoStart: drop(CONFIG.autoStart), autoAfk: drop(CONFIG.autoAfk), worldBoss: drop(CONFIG.worldBoss),
+            order: drop(CONFIG.order), autoStart: drop(CONFIG.autoStart), autoAfk: drop(CONFIG.autoAfk), worldBoss: drop(CONFIG.worldBoss), paused: drop(CONFIG.paused),
             farm: Object.fromEntries(Object.entries(CONFIG.farm).filter(([k]) => Number(k) !== n)),
             dungeon: Object.fromEntries(Object.entries(CONFIG.dungeon).filter(([k]) => Number(k) !== n)),
           });
@@ -1304,6 +1308,12 @@ const server = http.createServer(async (req, res) => {
         case 'dungeonstop': // หยุดหลังจบรอบที่กำลังลงอยู่ (ไม่ออกกลางดัน)
           if (dgRuns[n]) dgRuns[n].stop = true;
           return sendJson(res, 200, { ok: true });
+        case 'pause': { // หยุด/เริ่ม auto ชั่วคราว: งานดันที่วิ่งอยู่หยุดหลังจบรอบนี้ (เหมือน /dungeonstop)
+          const set = new Set(CONFIG.paused);
+          if (body.on === true) { set.add(n); if (dgRuns[n]) dgRuns[n].stop = true; } else set.delete(n);
+          updateConfig({ paused: [...set].sort((a, b) => a - b) });
+          return sendJson(res, 200, { ok: true });
+        }
         case 'worldboss': {
           const set = new Set(CONFIG.worldBoss);
           if (body.on === true) set.add(n); else set.delete(n);
@@ -1335,6 +1345,12 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true, muted: await muteAll() });
       case '/tile-all':
         return sendJson(res, 200, { ok: true, count: await tileAll((await readJson(req)).display) });
+      case '/pause-all': { // หยุด/เริ่ม auto ทุกจอที่ใช้งาน
+        const on = (await readJson(req)).on === true;
+        if (on) for (const n of screenOrder()) if (dgRuns[n]) dgRuns[n].stop = true;
+        updateConfig({ paused: on ? screenOrder().slice().sort((a, b) => a - b) : [] });
+        return sendJson(res, 200, { ok: true });
+      }
       case '/quit-all':
         await quitAll();
         return sendJson(res, 200, { ok: true });

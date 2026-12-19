@@ -42,11 +42,14 @@
     <label><input type="checkbox" id="startPip"> เปิดเป็น PiP</label>
     <button id="updateAll" hidden title="ปิดแล้วเปิดใหม่ทุกจอที่ใช้โค้ดหน้าต่างเกมรุ่นเก่า ทีละจอ (ข้อมูลล็อกอินไม่หาย)">⟳ อัปเดตจอที่เก่า</button>
     <button id="openAll" class="primary">เปิดทั้งหมดที่ยังไม่เปิด</button>
+    <span class="bar-sep"></span>
     <select id="displaySelect" title="จอภาพที่จะจัดเรียง" hidden></select>
     <button id="tileAll" title="จัดทุกจอที่แสดงอยู่ให้เต็มจอภาพแบบตาราง (ออกจาก PiP/เต็มจอให้อัตโนมัติ)">จัดเรียงทุกจอให้พอดีหน้าจอ</button>
     <button id="toggleAll" title="Ctrl+Shift+H">ซ่อน / เรียกกลับทุกจอ</button>
     <button id="muteAll">ปิด / เปิดเสียงทุกจอ</button>
+    <button id="pauseAll" title="หยุด/เริ่ม ระบบอัตโนมัติ (ฟาร์ม, World Boss, ดันเจี้ยน, AFK) ทุกจอพร้อมกัน — ค่าที่ตั้งไว้ไม่หาย">⏸ หยุด auto ทุกจอ</button>
     <span class="bar-gap"></span>
+    <span class="bar-sep"></span>
     <button id="quitAll" class="danger">ปิดทุกจอ</button>
     <button id="shutdown" class="danger">ปิดโปรแกรมนี้ (launcher)</button>
   </div>
@@ -70,6 +73,9 @@
       <div id="cfgLog"></div>
       <label for="cfgFps">เฟรมเรตเกมตอนซ่อนหน้าต่าง — จำกัดแล้วประหยัด CPU มาก (ไม่จำกัด = วาดเต็มรีเฟรชเรตจอแม้มองไม่เห็น) ถ้าเกมช้าหรือ AFK สะดุด ให้เพิ่มหรือกลับไปไม่จำกัด · มีผลทันที</label>
       <select id="cfgFps"></select>
+      <label><input type="checkbox" id="cfgNotify"> แจ้งเตือนผ่านเบราว์เซอร์ เมื่อบอทหยุด / ตัวละครตาย / ตั๋วดันหมดหรือ Silver ไม่พอ / จอค้างกำลังกู้คืน / จอปิดไปเอง (ติ๊กแล้วเบราว์เซอร์จะขออนุญาต)</label>
+      <label><input type="checkbox" id="cfgSound"> เสียงเตือนสั้นๆ ตอนมีเหตุการณ์ข้างบน</label>
+      <div id="notifInfo" class="side-note"></div>
     </div>
   </details>
 
@@ -140,11 +146,13 @@
       <input type="text" class="title-input" maxlength="60" title="ชื่อหน้าต่าง — แก้ได้ทุกเมื่อ แม้จอเปิดอยู่ (โฟลเดอร์ข้อมูลไม่เปลี่ยน)">
       <span class="ver" title="เวอร์ชันโค้ดหน้าต่างเกมของจอนี้"></span>
       <span class="folder"></span>
+      <button class="pause-tag" hidden title="จอนี้หยุดระบบอัตโนมัติอยู่ — คลิกเพื่อให้ทำงานต่อ">⏸ หยุด auto</button>
       <button class="toggle-btn" data-state="closed">เปิด</button>
       <span class="live" title="ตัวเลขสดของจอนี้ (อัปเดตทุก 5 วินาที) — กดปุ่มกราฟเพื่อดูละเอียด"></span>
       <span class="stats"></span>
       <!-- ปุ่มที่ใช้บ่อย (แสดงเฉพาะตอนจอเปิด) — ที่เหลืออยู่ในเมนู ⋮ -->
       <span class="ctrls">
+        <button class="pause-btn" title="หยุดระบบอัตโนมัติของจอนี้ชั่วคราว (ฟาร์ม, World Boss, ดันเจี้ยน, AFK) เวลาเล่นเองหรือเข้ากิจกรรม — กดอีกครั้งให้ทำงานต่อตามที่ตั้งไว้">⏸ หยุด auto</button>
         <button data-act="focus" title="เรียกหน้าต่างขึ้นมาด้านหน้า">เรียก</button>
         <button data-act="toggleHide" title="ซ่อนและปิดเสียง / เรียกกลับ (F8)">ซ่อน</button>
         <button class="dmg-btn" title="ดูสถิติของจอนี้ (แท็บสถิติ)" aria-label="ดูสถิติ"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M8 17v-5"/><path d="M13 17V8"/><path d="M18 17v-9"/></svg></button>
