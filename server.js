@@ -18,8 +18,8 @@ const MAX_INSTANCES = 50; // พอร์ตควบคุมใช้ 4401-445
 // 1 = ไม่มี ver (ก่อน capture/click), 2 = มี capture/click (OCR), 3 = OCR อ่านหน้าต่างเล็กได้ (ขยาย 3 เท่า + ปรับเกณฑ์ตัวขาว)
 // 4 = มี GET /element (หาปุ่ม HTML จาก id — AFK ใช้แทน OCR), 5 = ชื่อหน้าต่างแสดงเวอร์ชัน launcher/client
 // 6 = /state มี loads/bot/saver (AFK อัตโนมัติหลังโหลดใหม่ + สถานะบอท), 7 = แก้การตรวจว่าแสดงอยู่ (องค์ประกอบ fixed)
-// 8 = ตัวนับดาเมจ (GET /damage, action dmgReset), 9 = ที่มาดาเมจ (summon/dot) + GET /damage-debug, 10 = สถิติฆ่ามอน (kills), 11 = EXP/silver ต่อเวลา (econ)
-const CLIENT_VERSION = 11;
+// 8 = ตัวนับดาเมจ (GET /damage, action dmgReset), 9 = ที่มาดาเมจ (summon/dot) + GET /damage-debug, 10 = สถิติฆ่ามอน (kills), 11 = EXP/silver ต่อเวลา (econ), 12 = แยกที่มาดาเมจ: ระเบิดคอมโบธาตุ / การ์ด, 13 = แก้ป้ายการ์ดผิด + ระเบิด/การ์ดไม่นับเป็นครั้งที่ตี, 14 = จำนวนคนออนไลน์ทั้งเซิร์ฟใน /state (online)
+const CLIENT_VERSION = 14;
 const OUTDATED = 'จอนี้ยังใช้โค้ดหน้าต่างเกมรุ่นเก่า — ปิดจอแล้วเปิดใหม่ 1 ครั้ง';
 const FPS_CHOICES = [0, 20, 10, 5]; // เฟรมเรตเกมตอนซ่อน — 0 = ไม่จำกัด (ค่าเดิม)
 const ACTIONS = ['pip', 'fullscreen', 'refresh', 'mute', 'focus', 'hide', 'show', 'toggleHide', 'quit', 'dmgReset'];

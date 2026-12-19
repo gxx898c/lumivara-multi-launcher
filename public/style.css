@@ -63,7 +63,7 @@ h1 span { color: var(--muted); font-weight: 500; }
 .wrap { max-width: 1240px; margin: 0 auto; padding: 20px 24px 40px; display: flex; flex-direction: column; gap: 14px; }
 
 /* การ์ดตัวเลขสด */
-.kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
 .kpi {
   position: relative; overflow: hidden;
   padding: 12px 16px; border-radius: var(--radius);
@@ -212,6 +212,9 @@ kbd { font: 13px Consolas, monospace; color: #fde68a; background: var(--inset); 
 .stat-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
 .stat-kpis > div { padding: 12px 14px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--line); }
 .stat-kpis b { display: block; font-size: 26px; line-height: 1.25; }
+/* ตัวเลขยาวเกินการ์ด → fitNumbers() ใน app.js ลดขนาดตัวอักษรให้พอดี (ต้องไม่ตัดบรรทัด และวัดความกว้างได้) */
+.stat-kpis b, .dmg-tiles b { white-space: nowrap; overflow: hidden; }
+.stat-kpis > div, .dmg-tiles > div { min-width: 0; }
 .stat-kpis b.live { color: var(--accent-2); }
 .stat-kpis b.gold { color: #fbbf24; }
 .stat-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
@@ -237,7 +240,7 @@ kbd { font: 13px Consolas, monospace; color: #fde68a; background: var(--inset); 
 .dmg small { display: block; font-size: 13px; color: var(--muted); }
 .dmg b { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .dmg-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.dmg-tiles b { font-size: 17px; }
+.dmg-tiles b { display: block; font-size: 17px; }
 /* แยกตามสกิล / ฆ่ามอน */
 #dmgSkills, #dmgKills { display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow-y: auto; }
 .skill { padding: 8px 10px; border-radius: 10px; background: var(--inset); border: 1px solid var(--line); }
@@ -289,3 +292,4 @@ body.loading { opacity: 0; }
 .eco-items > div { display: grid; grid-template-columns: 1fr auto 90px; gap: 10px; padding: 4px 8px; border-radius: 6px; background: var(--inset); font-size: 14px; }
 .eco-items .q { color: var(--dim); }
 .eco-items .s { text-align: right; color: #fbbf24; }
+

@@ -18,7 +18,7 @@ const FPS_CHOICES = [0, 20, 10, 5]; // 0 = ไม่จำกัด (เหม�
 let hiddenFps = FPS_CHOICES.includes(Number(arg('hidden-fps'))) ? Number(arg('hidden-fps')) : 0;
 // เวอร์ชันโค้ดหน้าต่างเกม — เพิ่มทุกครั้งที่เพิ่ม/เปลี่ยนคำสั่ง ให้ตรงกับ CLIENT_VERSION ใน server.js
 // launcher ใช้เทียบว่าจอที่เปิดอยู่ต้องปิด-เปิดใหม่เพื่อใช้โค้ดใหม่หรือไม่
-const CLIENT_VERSION = 11;
+const CLIENT_VERSION = 14;
 // ชื่อบนแถบหน้าต่าง/taskbar = ชื่อจอ + เวอร์ชัน (launcher ที่เปิดหน้าต่างนี้ ส่งมาทาง --lv-launcher-version) ไว้เทียบเวลามีปัญหา
 // เช่น "Main — Launcher v1.1.0 · build a7de5d4 · client v5" · แถบ PiP ใช้แค่ชื่อจอ (พื้นที่เล็ก)
 const launcherVersion = arg('launcher-version').replace(/[\x00-\x1f\x7f]/g, '').slice(0, 80);
@@ -38,12 +38,12 @@ let moving = false, hidden = false, userMuted = false, quitting = false, hiddenW
 let recoveries = 0, recovering = false, retryTimer, lastPong = Date.now();
 // สถานะในเกม (อ่านทุก 5 วิ พร้อมตัวตรวจเกมค้าง): loads = จำนวนครั้งที่หน้าเกมโหลดเสร็จ (เพิ่มเมื่อเปิด/รีเฟรช/กู้คืน)
 // bot = ข้อความ #bot-status ("Running"/"Stopped") · saver = อยู่หน้าประหยัดพลังงาน (#battery-saver แสดงอยู่)
-let loads = 0, botText = null, inSaver = false;
+let loads = 0, botText = null, inSaver = false, onlineCount = null;
 // หมายเหตุ: ห้ามใช้ offsetParent ตรวจว่าแสดงอยู่ — องค์ประกอบ position:fixed (เช่น #battery-saver ที่คลุมทั้งจอ) มี offsetParent เป็น null เสมอ
 const GAME_PROBE = `(() => { const s = document.getElementById('bot-status'), b = document.getElementById('battery-saver');
   const shown = (e) => { if (!e) return false; const r = e.getBoundingClientRect(), c = getComputedStyle(e);
     return r.width > 0 && r.height > 0 && c.display !== 'none' && c.visibility !== 'hidden' && c.opacity !== '0'; };
-  return [s ? s.textContent.trim() : null, shown(b)]; })()`;
+  return [s ? s.textContent.trim() : null, shown(b), window.__lvDmg ? window.__lvDmg.online : null]; })()`;
 const popups = new Set();
 const allWindows = () => [normalWindow, pipWindow, ...popups].filter((w) => w && !w.isDestroyed());
 const allContents = () => [gameView?.webContents, pipBar?.webContents, ...Array.from(popups, (w) => w.webContents)].filter((c) => c && !c.isDestroyed());
@@ -58,7 +58,7 @@ function metrics() {
 function state() {
   return {
     ver: CLIENT_VERSION, title, hidden, muted: userMuted, pip: !!pipWindow, recoveries, recovering,
-    loads, bot: botText ? botText.toLowerCase() : null, saver: inSaver,
+    loads, bot: botText ? botText.toLowerCase() : null, saver: inSaver, online: onlineCount,
     fullscreen: !!normalWindow && !normalWindow.isDestroyed() && normalWindow.isFullScreen(),
     ...metrics(),
   };
@@ -321,7 +321,7 @@ function watchHealth(wc) {
       wc.forcefullyCrashRenderer(); // → render-process-gone → recover()
       return;
     }
-    wc.executeJavaScript(GAME_PROBE).then(([bot, saver]) => { lastPong = Date.now(); botText = bot; inSaver = saver; }, () => {});
+    wc.executeJavaScript(GAME_PROBE).then(([bot, saver, online]) => { lastPong = Date.now(); botText = bot; inSaver = saver; onlineCount = online; }, () => {});
   }, 5000);
 }
 
@@ -554,7 +554,7 @@ async function createApp() {
   gameView.webContents.on('did-finish-load', () => {
     layout();
     applyFrameRate();
-    if (gameView.webContents.getURL().startsWith(gameUrl)) { loads++; botText = null; inSaver = false; }
+    if (gameView.webContents.getURL().startsWith(gameUrl)) { loads++; botText = null; inSaver = false; onlineCount = null; }
   });
   gameView.webContents.setWindowOpenHandler(({ url }) => (url.startsWith('https://')
     ? { action: 'allow', overrideBrowserWindowOptions: { webPreferences: { session: gameSession, backgroundThrottling: false, sandbox: true } } }

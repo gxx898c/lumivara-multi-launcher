@@ -174,13 +174,14 @@ function updateAlertTitle() {
 function refreshStatus() {
   get('/status')
     .then((data) => {
-      let open = 0, mem = 0, cpu = 0, running = 0;
+      let open = 0, mem = 0, cpu = 0, running = 0, online = null;
       outdatedNow = [];
       Object.keys(data).forEach((n) => {
         setRowState(n, data[n]);
         if (data[n]) {
           open++; mem += data[n].mem; cpu += data[n].cpu;
           if (data[n].bot === 'running') running++;
+          if (typeof data[n].online === 'number') online = Math.max(online || 0, data[n].online); // ทุกจอเห็นเลขเดียวกัน
           if ((data[n].ver || 1) < clientVersion) outdatedNow.push(n);
         }
       });
@@ -192,6 +193,7 @@ function refreshStatus() {
       $('kpiAlertCard').classList.toggle('active', botAlerts.size > 0);
       $('kpiMem').textContent = (mem / 1024).toFixed(1);
       $('kpiCpu').textContent = cpu.toFixed(1);
+      $('kpiOnline').textContent = online === null ? '–' : online.toLocaleString('en-US');
       updateAlertTitle();
       // จอเปิด/ปิดเปลี่ยน → อัปเดต ● ○ ในตัวเลือกจอของแถบดาเมจ (ไม่สร้างใหม่ทุกรอบ — dropdown ที่เปิดค้างจะได้ไม่ปิดเอง)
       const openKey = [...openNow].sort().join();
@@ -394,7 +396,7 @@ rowList.addEventListener('keydown', (e) => {
 // เปิดจากปุ่ม 📊 ในแถว (เลือกจอนั้นให้) หรือแท็บมุมขวาบน · อ่านข้อมูลเฉพาะตอนแถบเปิดอยู่
 const nameOf = (n) => { const i = rowList.querySelector('.row[data-n="' + n + '"] .title-input'); return i ? i.value : 'จอ ' + n; };
 const fmt = (v) => Math.round(v).toLocaleString('en-US');
-const skillName = (s) => (s === 'attack' ? 'ตีปกติ' : s);
+const skillName = (s) => String(s).replace(/^attack(?= |$)/, 'ตีปกติ'); // attack = ตีปกติ (รวมใน "attack → ระเบิด…")
 const DMG_ROWS = 1500; // จำนวนแถวสูงสุดในรายการ (เก่ากว่านี้ตัดทิ้งจากหน้าเว็บ)
 const dmg = { n: lsGet('lumivaraDmgScreen') || '', since: 0, resets: -1, recent: [], timer: 0 };
 
@@ -413,18 +415,23 @@ function renderDmgScreens() {
 
 const isDmgOpen = () => !$('dmgPanel').hidden;
 
-// แท็บ "จอ" ↔ "สถิติ" (open = แท็บสถิติ) · จำแท็บล่าสุดไว้ใน localStorage
-function setDmgPanel(open) {
-  $('dmgPanel').hidden = !open;
-  $('viewScreens').hidden = open;
-  $('tabStats').setAttribute('aria-selected', String(open));
-  $('tabScreens').setAttribute('aria-selected', String(!open));
-  lsSet('lumivaraDmgOpen', open ? '1' : '');
+// แท็บ "จอ" / "สถิติ" · จำแท็บล่าสุดไว้ใน localStorage
+const VIEWS = [['screens', 'tabScreens', 'viewScreens'], ['stats', 'tabStats', 'dmgPanel']];
+let view = 'screens';
+function setView(v) {
+  view = VIEWS.some((x) => x[0] === v) ? v : 'screens';
+  for (const [name, tab, panel] of VIEWS) {
+    $(panel).hidden = name !== view;
+    $(tab).setAttribute('aria-selected', String(name === view));
+  }
+  lsSet('lumivaraView', view);
   window.scrollTo(0, 0);
   clearTimeout(dmg.timer);
   renderDmgScreens();
-  if (open) dmgSelect(dmg.n, true);
+  if (view === 'stats') dmgSelect(dmg.n, true);
 }
+const setDmgPanel = (open) => setView(open ? 'stats' : 'screens');
+
 
 // เปลี่ยนจอที่ดู → ล้างรายการแล้วอ่านใหม่ตั้งแต่ต้น
 function dmgSelect(n, force) {
@@ -502,7 +509,21 @@ function dmgRender(d) {
   }
   dmgRenderKills(d.kills || {});
   dmgRenderEcon(d.econ, d.now);
+  fitNumbers();
 }
+
+// ตัวเลขในการ์ดสถิติที่ยาวเกินการ์ด (เช่น ดาเมจรวมหลักหมื่นล้าน) → ลดขนาดตัวอักษรลงจนพอดี ตัวที่พอดีอยู่แล้วใช้ขนาดปกติ
+function fitNumbers() {
+  if (!isDmgOpen()) return;
+  for (const el of document.querySelectorAll('.stat-kpis b, .dmg-tiles b')) {
+    el.style.fontSize = '';
+    if (el.scrollWidth <= el.clientWidth) continue;
+    let size = parseFloat(getComputedStyle(el).fontSize) * (el.clientWidth / el.scrollWidth);
+    el.style.fontSize = Math.max(12, Math.floor(size)) + 'px';
+    while (el.scrollWidth > el.clientWidth && size > 12) el.style.fontSize = Math.floor(--size) + 'px';
+  }
+}
+window.addEventListener('resize', fitNumbers);
 
 // รายได้: EXP/ชม., silver/นาที (ของ misc ที่เก็บได้ × ราคาขายร้านค้า) เฉลี่ยตั้งแต่ได้ของ/EXP ครั้งแรก
 function dmgRenderEcon(e, now) {
@@ -541,7 +562,7 @@ function dmgRenderKills(kills) {
     top.append(dmgCell(name, 'skill-name'), dmgCell(avg(uses, k.kills) + ' ครั้ง/ตัว', 'skill-total'), dmgCell('×' + k.kills, 'skill-share'));
     const per = Object.entries(k.hits).sort((a, b) => b[1] - a[1]).map(([s, v]) => skillName(s) + ' ' + avg(v, k.kills)).join(' · ');
     card.append(top, dmgCell(per, 'kill-skills'),
-      dmgCell('ดาเมจเฉลี่ย ' + fmt(k.dmg / k.kills) + ' · ' + avg(k.ms / 1000, k.kills) + ' วิ/ตัว', 'skill-info'));
+      dmgCell('ดาเมจเฉลี่ย ' + fmt(k.dmg / k.kills) + ' · ' + avg(k.ms / 1000, k.kills) + ' วิ/ตัว' + (k.extra ? ' · ระเบิด/การ์ด ' + Math.round(k.extra / k.dmg * 100) + '%' : ''), 'skill-info'));
     box.appendChild(card);
   }
 }
@@ -576,13 +597,15 @@ async function dmgPoll() {
   }
 }
 
-$('tabStats').addEventListener('click', () => { if (!isDmgOpen()) setDmgPanel(true); });
-$('tabScreens').addEventListener('click', () => { if (isDmgOpen()) setDmgPanel(false); });
-// ← / → สลับแท็บเมื่อแท็บมีโฟกัส
-for (const t of ['tabScreens', 'tabStats']) $(t).addEventListener('keydown', (e) => {
-  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-  setDmgPanel(!isDmgOpen());
-  $(isDmgOpen() ? 'tabStats' : 'tabScreens').focus();
+VIEWS.forEach(([name, tab], i) => {
+  $(tab).addEventListener('click', () => { if (view !== name) setView(name); });
+  // ← / → สลับแท็บเมื่อแท็บมีโฟกัส
+  $(tab).addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const next = VIEWS[(i + (e.key === 'ArrowRight' ? 1 : VIEWS.length - 1)) % VIEWS.length];
+    setView(next[0]);
+    $(next[1]).focus();
+  });
 });
 $('dmgScreen').addEventListener('change', (e) => dmgSelect(e.target.value));
 $('dmgOnlyCrit').addEventListener('change', (e) => $('dmgLog').classList.toggle('only-crit', e.target.checked));
@@ -613,7 +636,7 @@ function liveCell(row, d) {
   }
 }
 async function liveTick() {
-  if (!isDmgOpen()) {
+  if (view === 'screens') {
     for (const row of rowList.children) {
       const n = row.dataset.n;
       if (!openNow.has(n)) continue;
@@ -682,7 +705,7 @@ get('/config')
     $('appVersion').textContent = 'Launcher v' + (lv.version || '?') + (lv.build ? ' · build ' + lv.build : '') + ' · client v' + clientVersion;
     fillSettings(cfg);
     for (const n of cfg.order) addRow(n, cfg);
-    setDmgPanel(lsGet('lumivaraDmgOpen') === '1');
+    setView(lsGet('lumivaraView') || (lsGet('lumivaraDmgOpen') === '1' ? 'stats' : 'screens'));
     document.body.classList.remove('loading'); // แสดงหน้าเมื่อแถวครบแล้ว — ไม่เห็นหน้าว่างแล้วแถวเด้งเข้ามา
     refreshStatus();
     setInterval(refreshStatus, 2000);
