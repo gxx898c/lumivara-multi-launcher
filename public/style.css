@@ -382,3 +382,16 @@ body.loading { opacity: 0; }
 .info-head h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 18px; }
 .info-head form { margin: 0; }
 .info-dialog .settings-body { padding-bottom: 0; }
+
+/* ไอคอนแทนคำ */
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; padding: 5px 8px; }
+.info { display: inline-flex; align-items: center; color: var(--dim); cursor: help; vertical-align: middle; }
+.info:hover, .info:focus-visible { color: var(--accent-2); }
+.info .i { width: 17px; height: 17px; }
+.settings-body label { display: flex; align-items: center; gap: 6px; }
+
+/* ปุ่มในกล่อง .ctrls = ไอคอนอย่างเดียว (สองสถานะ: .ic-a ปกติ / .ic-b ตอน data-alt) */
+.ctrls button { display: inline-flex; align-items: center; justify-content: center; width: 32px; min-height: 30px; height: 30px; padding: 0; }
+.ctrls button .ic-b, .ctrls button[data-alt] .ic-a { display: none; }
+.ctrls button[data-alt] .ic-b { display: inline; }
+.ctrls button .i { width: 18px; height: 18px; }

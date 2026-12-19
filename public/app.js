@@ -182,7 +182,9 @@ function setRowState(n, st) {
     b.disabled = !st || (st.hidden && (b.dataset.act === 'pip' || b.dataset.act === 'fullscreen'));
     b.classList.toggle('on', !!on[b.dataset.act]);
   });
-  row.querySelector('[data-act="toggleHide"]').textContent = st && st.hidden ? 'แสดง' : 'ซ่อน';
+  const hb = row.querySelector('[data-act="toggleHide"]'), hid = !!(st && st.hidden); // ไอคอนสองแบบอยู่ใน template แล้ว สลับด้วย data-alt
+  hb.toggleAttribute('data-alt', hid);
+  hb.title = hb.ariaLabel = hid ? 'แสดงหน้าต่าง (F8)' : 'ซ่อนหน้าต่าง (F8)';
   row.querySelector('[data-act="mute"]').textContent = st && st.muted ? 'เปิดเสียง' : 'ปิดเสียง';
   row.querySelector('.backup-btn').disabled = !!st;
   row.querySelector('.remove-btn').disabled = !!st; // ลบได้เฉพาะตอนปิดจอ
@@ -192,7 +194,8 @@ function setRowState(n, st) {
   row.querySelector('.pause-tag').hidden = !isPz;
   const pb = row.querySelector('.pause-btn');
   pb.classList.toggle('paused', isPz);
-  pb.textContent = isPz ? '▶ เริ่ม auto' : '⏸ หยุด auto';
+  pb.toggleAttribute('data-alt', isPz);
+  pb.title = pb.ariaLabel = isPz ? 'ให้ auto ทำงานต่อ' : 'หยุด auto';
   // เวอร์ชันโค้ดหน้าต่างเกมของจอนี้ (ขวาของชื่อจอ) — สีส้มถ้าเก่ากว่าที่ launcher ต้องการ
   const ver = row.querySelector('.ver');
   ver.textContent = st ? 'v' + (st.ver || 1) : '';

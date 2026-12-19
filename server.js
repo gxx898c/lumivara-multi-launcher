@@ -50,6 +50,7 @@ const cleanFarm = (v) => (v && typeof v.area === 'string' && /^\w{1,32}$/.test(v
 const hasXY = (spot) => spot.x !== null && spot.y !== null;
 // ดันเจี้ยนอัตโนมัติ (ดูส่วน "ดันเจี้ยนอัตโนมัติ" ด้านล่าง)
 const DG_LIMIT = 10; // เกมให้ลง 10 รอบ/ดัน/วัน รีเซ็ตเที่ยงคืนเวลาไทย
+const DG_STEP = 250; // px โลก: ไกลกว่านี้คลิกจุดกลางทางก่อน (ให้จุดคลิกอยู่ในจอเสมอ)
 // รอบที่ลงแล้ววันนี้จาก /state dgDay = snapshot.self.depthsDay {day, depths, reef, …} (สูตรเดียวกับเกม: วันไม่ตรง = 0)
 const dgUsed = (day, k) => (day && day.day === new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10) ? Math.max(0, Number(day[k]) || 0) : 0);
 const DG_KINDS = ['depths', 'reef', 'grotto', 'wyrmcoil']; // = id แผนที่ตอนอยู่ในดันด้วย · Spire/Lantern/Clone Lab กติกาต่างกัน ยังไม่รองรับ
@@ -850,6 +851,7 @@ async function openChest(n, chest) {
   const st = await stateOf(n);
   if (st.bot === 'running') await screenAction(n, 'key?k=f'); // F = สลับ Auto Play ของเกม (บอทแย่งเดิน)
   const opened = async () => { const s = await stateOf(n); const c = s.dg && s.dg.chests.find((x) => x.room === chest.room); return !s.dg || !c || c.opened; };
+  let hops = 0;
   for (let i = 0; i < 8; i++) {
     const dlg = await elementOf(n, 'depths-chest-open');
     if (dlg && dlg.visible) {
@@ -867,7 +869,14 @@ async function openChest(n, chest) {
       return;
     }
     if (await opened()) return;
-    await screenAction(n, `clickWorld?x=${Math.round(chest.x)}&y=${Math.round(chest.y - 30)}`); // จุดกลางรูปหีบ (หีบสูงขึ้นไปจากจุดฐาน)
+    // หีบไกลเกินจอ (จอ 12 2026-12-19: ห่าง ~750 px → "ตำแหน่งคลิกอยู่นอกหน้าเกม") → คลิกจุดกลางทางทีละ DG_STEP px เข้าหาหีบ
+    const me = ((await stateOf(n)).dg || {}).me, tx = chest.x, ty = chest.y - 30; // จุดกลางรูปหีบ (หีบสูงขึ้นไปจากจุดฐาน)
+    const dist = me ? Math.hypot(tx - me[0], ty - me[1]) : 0;
+    if (dist > DG_STEP) {
+      const f = DG_STEP / dist;
+      await screenAction(n, `clickWorld?x=${Math.round(me[0] + (tx - me[0]) * f)}&y=${Math.round(me[1] + (ty - me[1]) * f)}`);
+      i--; if (++hops > 30) break; // จุดกลางทางไม่นับเป็นรอบคลิกหีบ
+    } else await screenAction(n, `clickWorld?x=${Math.round(tx)}&y=${Math.round(ty)}`);
     await sleep(2500);
   }
   throw new Error('เดินไปเปิดหีบไม่ถึง');
@@ -950,6 +959,13 @@ async function runDungeonJob(n) {
       if (set.mode !== 'daily' || /ไม่ได้เปิดอยู่|รุ่นเก่า/.test(err.message)) break; // daily: ดันนี้ไม่ได้ ไปดันถัดไป
     }
     await sleep(3000);
+  }
+  // งานล้มกลางดัน: รอให้ออกจากดันก่อน (ผู้ใช้ออกเอง/หมดเวลา 30 นาที) ไม่งั้นบอทจะเริ่มใหม่โดยยึดจุดในดัน (จอ 12 2026-12-19)
+  for (let w = 0; dgRange[n] !== undefined && w < 40 * 12; w++) {
+    const st = await stateOf(n).catch(() => null);
+    if (!st || !isDgArea(st.area)) break;
+    if (w === 0) dgSay(n, false, 'ยังอยู่ในดัน — รอออกจากดันก่อนแล้วจะคืนค่าบอท' + (errors.length ? ' · ' + errors.join(' · ') : ''));
+    await sleep(5000);
   }
   if (dgRange[n] !== undefined) { // กลับที่เดิมแล้ว: คืนค่าติ๊กและเริ่มบอทใหม่ตรงนี้
     await botSetup(n, { range: dgRange[n], restart: true }).catch(() => {});
