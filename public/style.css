@@ -102,14 +102,14 @@ button.primary { background: #2563eb; border-color: #2563eb; color: #fff; font-w
 button.primary:hover { background: #1d4ed8; border-color: #1d4ed8; }
 button.danger { background: transparent; border-color: rgba(239, 68, 68, 0.45); color: #fca5a5; }
 button.danger:hover { background: rgba(239, 68, 68, 0.15); border-color: var(--danger); }
-input[type=text], input[type=number], select {
+input[type=text], input[type=password], input[type=number], select {
   min-height: 34px; padding: 6px 10px;
   font: 15px var(--font); color: var(--text);
   background: var(--inset); border: 1px solid var(--line); border-radius: var(--radius-sm);
   transition: border-color 0.15s;
 }
-input[type=text]:hover, input[type=number]:hover, select:hover { border-color: var(--line-2); }
-input[type=text]:focus, input[type=number]:focus { outline: none; border-color: var(--accent-2); box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.25); }
+input[type=text]:hover, input[type=password]:hover, input[type=number]:hover, select:hover { border-color: var(--line-2); }
+input[type=text]:focus, input[type=password]:focus, input[type=number]:focus { outline: none; border-color: var(--accent-2); box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.25); }
 input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; cursor: pointer; }
 
 /* ---------- แถบคำสั่งทุกจอ ---------- */
@@ -137,7 +137,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; c
 #notiList li { display: flex; gap: 10px; padding: 7px 14px 7px 11px; font-size: 14px; border-left: 3px solid transparent; }
 #notiList li + li { border-top: 1px solid var(--line); }
 #notiList li.imp { border-left-color: var(--warn); background: rgba(245, 158, 11, 0.1); }
-#notiList li.imp span::before { content: "⚠ "; color: var(--warn); }
+#notiList li.imp span::before { content: ""; display: inline-block; width: 15px; height: 15px; margin-right: 5px; vertical-align: -2px; background: no-repeat center / contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f59e0b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3'/%3E%3Cpath d='M12 9v4M12 17h.01'/%3E%3C/svg%3E"); }
 #notiList time { flex: none; color: var(--dim); font-variant-numeric: tabular-nums; }
 .noti-empty { margin: 0; padding: 18px 14px; color: var(--dim); font-size: 14px; }
 
@@ -395,3 +395,31 @@ body.loading { opacity: 0; }
 .ctrls button .ic-b, .ctrls button[data-alt] .ic-a { display: none; }
 .ctrls button[data-alt] .ic-b { display: inline; }
 .ctrls button .i { width: 18px; height: 18px; }
+
+/* footer ตารางเวลา: แถบบางติดล่างจอ (เห็นทั้งสองแท็บ) */
+.foot { position: sticky; bottom: 0; z-index: 8; display: flex; flex-wrap: wrap; gap: 4px 24px; align-items: center; min-height: 36px; padding: 6px 20px; font-size: 14px; color: var(--muted); background: var(--bg-2); border-top: 1px solid var(--line); }
+.foot > span { display: inline-flex; align-items: center; gap: 6px; }
+.foot > span:has(> span:empty) { display: none; }
+.set-h { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--line-2); font-size: 15px; color: var(--accent-2); }
+.set-h.first { margin-top: 0; padding-top: 0; border-top: 0; }
+.ev-table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.ev-table th { text-align: center; font-weight: 600; font-size: 14px; color: var(--muted); padding: 4px 8px; border-bottom: 1px solid var(--line-2); }
+.ev-table th:first-child, .ev-table td:first-child { text-align: left; }
+.ev-table td { text-align: center; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+/* สวิตช์หน้าตาเดียวกับสวิตช์เปิดจอในแถว (.row button.sw) */
+.ev-table input[type=checkbox], #cfgNotify, #cfgSound { appearance: none; position: relative; flex: none; width: 40px; height: 22px; margin: 0; border-radius: 11px; background: #4b5563; transition: background 0.15s; vertical-align: middle; }
+.ev-table input[type=checkbox]::after, #cfgNotify::after, #cfgSound::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.ev-table input[type=checkbox]:checked, #cfgNotify:checked, #cfgSound:checked { background: var(--accent); }
+.ev-table input[type=checkbox]:checked::after, #cfgNotify:checked::after, #cfgSound:checked::after { transform: translateX(18px); }
+.ev-table input[type=checkbox]:focus-visible, #cfgNotify:focus-visible, #cfgSound:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .ev-table input::after, #cfgNotify::after, #cfgSound::after { transition: none; } }
+.set-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+/* footer ชิดล่างสุดของจอเสมอ (แม้เนื้อหาสั้น) และจัดกลางแนวนอน */
+body { display: flex; flex-direction: column; }
+.wrap { flex: 1 0 auto; }
+.foot { justify-content: center; }
+
+.ic { width: 15px; height: 15px; vertical-align: -2px; }
+.folder { display: inline-flex; align-items: center; gap: 6px; }
+.folder > span { overflow: hidden; text-overflow: ellipsis; }
+.stats .ic { margin-right: 1px; }

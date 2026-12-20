@@ -12,6 +12,16 @@ const get = (url) => fetch(url, { headers: H }).then((r) => r.json());
 const post = (url, body) => fetch(url, { method: 'POST', headers: H, body: JSON.stringify(body || {}) }).then((r) => r.json());
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} };
+const ICONS = { // lucide, ใช้ผ่าน ic() — currentColor, aria-hidden
+  folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/>',
+  moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94z"/>',
+  xcircle: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/>',
+  skull: '<circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><path d="M8 20v2h8v-2M12.5 17l-.5-1-.5 1h1z"/><path d="M16 20a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20"/>',
+  wheat: '<path d="M2 22 16 8M3.47 12.53 5 11l1.53 1.53a3.5 3.5 0 0 1 0 4.94L5 19l-1.53-1.53a3.5 3.5 0 0 1 0-4.94ZM7.47 8.53 9 7l1.53 1.53a3.5 3.5 0 0 1 0 4.94L9 15l-1.53-1.53a3.5 3.5 0 0 1 0-4.94ZM11.47 4.53 13 3l1.53 1.53a3.5 3.5 0 0 1 0 4.94L13 11l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z"/>',
+  castle: '<path d="M22 20v-9H2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2Z"/><path d="M18 11V4H6v7M15 22v-4a3 3 0 0 0-3-3 3 3 0 0 0-3 3v4M22 11V9M2 11V9M6 4V2M18 4V2M10 4V2M14 4V2"/>',
+};
+const ic = (k) => '<svg class="i ic" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[k] + '</svg>';
 // log = ส่งเข้ากระดิ่งแจ้งเตือน (imp = สำคัญ: บอทหยุด/ตาย/จอปิดเอง ฯลฯ) และอ่านออกเสียงผ่าน #log (aria-live)
 const NOTI_MAX = 100;
 let notis = [], notiUnread = 0;
@@ -48,7 +58,8 @@ const rowOf = (el) => el.closest('.row');
 // ป้าย 📁 บอกว่าจอนี้ (ชื่อจอ) ใช้โฟลเดอร์ข้อมูลไหน เช่น AFK_01 → 📁 Instance1
 function setFolder(row, dir) {
   const el = row.querySelector('.folder');
-  el.textContent = '📁 ' + dir.split(/[\\/]/).pop();
+  el.innerHTML = ic('folder') + '<span></span>'; // ครั้งเดียวต่อแถว
+  el.lastChild.textContent = dir.split(/[\\/]/).pop();
   el.title = 'โฟลเดอร์ข้อมูลจอนี้: ' + dir;
 }
 
@@ -149,7 +160,25 @@ function removeScreen(n, btn) {
     .catch((err) => { btn.disabled = false; fail(err); });
 }
 
+function showDiscord(set) {
+  $('discordInfo').textContent = set ? 'ตั้ง webhook ไว้แล้ว (เก็บในเครื่องนี้ ไม่แสดง URL) — ส่งจาก launcher แม้ปิดหน้านี้' : 'ยังไม่ได้ตั้ง · สร้างใน Discord: ตั้งค่าช่อง → Integrations → Webhooks → New Webhook → Copy Webhook URL';
+  $('discordTest').disabled = $('discordClear').disabled = !set;
+}
 function fillSettings(cfg) {
+  notifyEv = cfg.notifyEvents || notifyEv;
+  const body = $('evBody');
+  body.textContent = '';
+  for (const ev of cfg.notifyEventList || []) {
+    const tr = body.insertRow();
+    tr.insertCell().textContent = ev.label;
+    for (const ch of ['discord', 'browser']) {
+      const cb = Object.assign(document.createElement('input'), { type: 'checkbox', checked: notifyEv[ch].includes(ev.key) });
+      cb.dataset.ch = ch; cb.dataset.key = ev.key; cb.setAttribute('aria-label', ev.label + ' — ' + (ch === 'discord' ? 'Discord' : 'เบราว์เซอร์/เสียง'));
+      tr.insertCell().appendChild(cb);
+    }
+  }
+  for (const v of cfg.bwChoices || [0]) $('cfgBotWatch').add(new Option(v ? v + ' นาที' : 'ปิด', v, false, v === cfg.botWatchMin));
+  showDiscord(cfg.discordSet);
   $('cfgExePath').value = cfg.exePath;
   $('cfgInstancesDir').value = cfg.instancesDir;
   for (const v of cfg.fpsChoices) {
@@ -161,6 +190,7 @@ function fillSettings(cfg) {
 
 // --- สถานะ ---
 const openNow = new Set(); // เลขจอ (string) ที่เปิดอยู่ จาก /status ล่าสุด
+const dgDays = {}; // เลขจอ → dgDay ของจอ (รอบดันที่ลงแล้ววันนี้; undefined = client เก่า)
 const verOf = {}; // เวอร์ชันโค้ดหน้าต่างเกมของแต่ละจอ (0 = ปิด)
 let clientVersion = 1; // เวอร์ชันโค้ดหน้าต่างเกมที่ launcher ต้องการ (จาก /config)
 
@@ -169,6 +199,8 @@ function setRowState(n, st) {
   n = String(n);
   if (st) openNow.add(n); else openNow.delete(n);
   verOf[n] = st ? st.ver || 1 : 0;
+  dgRun[n] = st && st.dungeonLast && st.dungeonLast.run ? st.dungeonLast.run : null;
+  dgDays[n] = st ? st.dgDay : undefined;
   const row = rowList.querySelector('.row[data-n="' + n + '"]');
   if (!row) return;
   const btn = row.querySelector('.toggle-btn');
@@ -196,6 +228,9 @@ function setRowState(n, st) {
   pb.classList.toggle('paused', isPz);
   pb.toggleAttribute('data-alt', isPz);
   pb.title = pb.ariaLabel = isPz ? 'ให้ auto ทำงานต่อ' : 'หยุด auto';
+  const db = row.querySelector('.dg-daily'), dwhy = !st ? 'เปิดจอนี้ก่อน' : isPz ? 'จอนี้หยุด auto อยู่' : dgRun[n] ? 'กำลังลงดันอยู่' : '';
+  db.disabled = !!dwhy;
+  db.title = dwhy ? 'ลง Daily ตอนนี้ไม่ได้: ' + dwhy : 'ลง Daily ตอนนี้: ลงทุกดันที่เหลือโควตาวันนี้ ดันละ 1 รอบ ด้วยระดับที่ตั้งไว้ (ไม่เปลี่ยนค่าที่บันทึกไว้)';
   // เวอร์ชันโค้ดหน้าต่างเกมของจอนี้ (ขวาของชื่อจอ) — สีส้มถ้าเก่ากว่าที่ launcher ต้องการ
   const ver = row.querySelector('.ver');
   ver.textContent = st ? 'v' + (st.ver || 1) : '';
@@ -216,7 +251,7 @@ function setRowState(n, st) {
       : '';
   }
   if (!st) {
-    if (prevSt[n] && !expectClose.has(n) && !restarting.has(n)) notify('จอ "' + nameOf(n) + '" ปิดไปเอง');
+    if (prevSt[n] && !expectClose.has(n) && !restarting.has(n)) notify('จอ "' + nameOf(n) + '" ปิดไปเอง', 'closed');
     delete prevSt[n]; expectClose.delete(n);
     row.querySelector('.live').textContent = ''; nums.textContent = ''; stats.title = ''; botAlerts.delete(n); lastBot[n] = null; row.classList.remove('bot-alert'); return;
   }
@@ -224,37 +259,53 @@ function setRowState(n, st) {
   const bot = st.bot;
   if (lastBot[n] === 'running' && bot === 'stopped' && !isPz) { // จอที่หยุด auto อยู่ = ผู้ใช้คุมเอง ไม่ต้องแจ้ง
     botAlerts.add(n);
-    notify('บอทจอ "' + nameOf(n) + '" หยุดทำงาน');
+    notify('บอทจอ "' + nameOf(n) + '" หยุดทำงาน', 'botStop');
   }
   if (bot === 'running' || isPz) botAlerts.delete(n);
   // แจ้งเฉพาะตอนสถานะเปลี่ยน (รอบแรกที่เห็นจอ = แค่จำไว้)
   const pv = prevSt[n], dgf = st.dungeonLast;
   if (pv) {
-    if (st.dead && !pv.dead) notify('ตัวละครจอ "' + nameOf(n) + '" ตาย');
-    if (st.recovering && !pv.recovering) notify('จอ "' + nameOf(n) + '" ค้าง กำลังกู้คืน');
-    if (dgf && !dgf.ok && dgf.at !== pv.dgAt && /ตั๋ว|Ticket|Silver/.test(dgf.msg)) notify('จอ "' + nameOf(n) + '" ลงดันไม่ได้: ' + dgf.msg);
+    if (st.dead && !pv.dead) notify('ตัวละครจอ "' + nameOf(n) + '" ตาย', 'dead');
+    if (st.recovering && !pv.recovering) notify('จอ "' + nameOf(n) + '" ค้าง กำลังกู้คืน', 'recover');
+    const who = 'จอ "' + nameOf(n) + '" ';
+    if (dgf && dgf.at !== pv.dgAt && !dgRun[n]) { // ผลสุดท้ายของงานดัน (ระหว่างรันข้าม)
+      if (!dgf.ok) notify(who + 'ลงดันไม่ได้: ' + dgf.msg, /ตั๋ว|Ticket|Silver/.test(dgf.msg) ? 'dgTicket' : 'dgFail');
+      else if (/^ลงดันครบ/.test(dgf.msg)) notify(who + dgf.msg, 'dgDone');
+    }
+    const wbf = st.worldBossLast, ff = st.farmLast;
+    if (wbf && wbf.at !== pv.wbAt) {
+      if (!wbf.ok) notify(who + 'เข้า World Boss ไม่สำเร็จ: ' + wbf.msg, 'wbFail');
+      else if (/^เข้ามิติ/.test(wbf.msg)) notify(who + wbf.msg, 'wbOk');
+    }
+    if (ff && !ff.ok && ff.at !== pv.farmAt) notify(who + 'ไปจุดฟาร์มไม่สำเร็จ: ' + ff.msg, 'farmFail');
   }
-  prevSt[n] = { dead: !!st.dead, recovering: !!st.recovering, dgAt: dgf && dgf.at };
+  prevSt[n] = { dead: !!st.dead, recovering: !!st.recovering, dgAt: dgf && dgf.at, wbAt: (st.worldBossLast || {}).at, farmAt: (st.farmLast || {}).at };
   if (bot) lastBot[n] = bot;
   row.classList.toggle('bot-alert', botAlerts.has(n)); // แดง = บอทเพิ่งหยุด
   const botHtml = bot === 'running' ? '<span class="bot on" title="Auto Play ทำงานอยู่">▶</span> '
     : bot === 'stopped' ? '<span class="bot ' + (botAlerts.has(n) ? 'alert' : 'off') + '" title="Auto Play หยุดอยู่' + (botAlerts.has(n) ? ' — เพิ่งหยุดจากที่เคยทำงาน' : '') + '">■</span> ' : '';
+  const bwl = st.botWatchLast;
+  if (bwl && bwl.at !== bwSeen[n]) { // ระบบแก้บอทให้ — ลงกระดิ่ง (ครั้งแรกที่เห็นหลังเปิดหน้า ไม่ลงซ้ำ)
+    if (n in bwSeen) { notify('จอ "' + nameOf(n) + '": ' + bwl.msg, bwl.ok ? 'botFixed' : 'botStuck'); }
+    bwSeen[n] = bwl.at;
+  }
   const afk = st.autoAfkLast, wb = st.worldBossLast, farm = st.farmLast, dg = st.dungeonLast;
   if (dgDialog.open && dgDialog.dataset.n === String(n)) { showDgStatus(dg); showDgLeft(st.dgDay); }
-  nums.innerHTML = botHtml + (st.saver ? '<span title="อยู่หน้าประหยัดพลังงาน (Battery saver)">🌙</span> ' : '')
+  nums.innerHTML = botHtml + (st.saver ? '<span title="อยู่หน้าประหยัดพลังงาน (Battery saver)">' + ic('moon') + '</span> ' : '')
     + st.mem + ' MB · CPU ' + st.cpu + '%'
     + (st.recovering ? ' · <span class="warn">กำลังกู้คืน…</span>' : st.recoveries ? ' · <span class="warn">กู้คืน ' + st.recoveries + '</span>' : '')
-    + (afk && !afk.ok ? ' · <span class="warn" title="AFK อัตโนมัติไม่สำเร็จ: ' + afk.msg.replace(/"/g, '') + '">AFK✗</span>' : '')
-    + (st.area === 'breach' ? ' · <span title="อยู่ในมิติ World Boss">🌀 บอสโลก</span>' : '')
+    + (bwl && bwl.ok && Date.now() - bwl.at < 600000 ? ' · <span title="' + bwl.msg.replace(/["<>]/g, '') + '">' + ic('wrench') + ' แก้บอทให้</span>' : '')
+    + (afk && !afk.ok ? ' · <span class="warn" title="AFK อัตโนมัติไม่สำเร็จ: ' + afk.msg.replace(/"/g, '') + '">' + ic('xcircle') + ' AFK</span>' : '')
+    + (st.area === 'breach' ? ' · <span title="อยู่ในมิติ World Boss">' + ic('skull') + ' บอสโลก</span>' : '')
     + (st.worldBossQuota ? ' · <span' + (st.worldBossQuota.used >= st.worldBossQuota.limit ? ' class="warn"' : '')
       + ' title="World Boss วันนี้ (นับใหม่เที่ยงคืนเวลาไทย) · ' + (st.worldBossQuota.src === 'game' ? 'ตัวเลขจากเกม' : 'launcher นับเอง (ยังไม่ได้อ่านจากเกม)')
       + (st.worldBossQuota.used >= st.worldBossQuota.limit ? ' · ครบแล้ว ไม่เข้าอีกจนขึ้นวันใหม่' : '') + '">WB ' + st.worldBossQuota.used + '/' + st.worldBossQuota.limit + '</span>' : '')
-    + (wb && !wb.ok ? ' · <span class="warn" title="เข้า World Boss ไม่สำเร็จ: ' + wb.msg.replace(/["<>]/g, '') + '">WB✗</span>' : '')
-    + (farm && farm.running ? ' · <span title="กำลังไปจุดฟาร์ม">🌾 กำลังไปจุด…</span>'
-      : farm && !farm.ok ? ' · <span class="warn" title="ไปจุดฟาร์มไม่สำเร็จ: ' + farm.msg.replace(/["<>]/g, '') + '">ฟาร์ม✗</span>' : '')
-    + (dg && dg.run ? ' · <span title="' + dg.msg.replace(/["<>]/g, '') + '">🏰 ดัน ' + dg.run.done + '/' + dg.run.total + '</span>'
-      : dg && !dg.ok ? ' · <span class="warn" title="ลงดันไม่สำเร็จ: ' + dg.msg.replace(/["<>]/g, '') + '">ดัน✗</span>' : '');
-  stats.title = (bot ? 'Auto Play: ' + (bot === 'running' ? 'ทำงาน' : 'หยุด') + ' · ' : '') + (st.saver ? 'หน้าประหยัดพลังงาน · ' : '') + stats.textContent.replace(/^[▶■🌙\s]+/u, '')
+    + (wb && !wb.ok ? ' · <span class="warn" title="เข้า World Boss ไม่สำเร็จ: ' + wb.msg.replace(/["<>]/g, '') + '">' + ic('xcircle') + ' WB</span>' : '')
+    + (farm && farm.running ? ' · <span title="กำลังไปจุดฟาร์ม">' + ic('wheat') + ' กำลังไปจุด…</span>'
+      : farm && !farm.ok ? ' · <span class="warn" title="ไปจุดฟาร์มไม่สำเร็จ: ' + farm.msg.replace(/["<>]/g, '') + '">' + ic('xcircle') + ' ฟาร์ม</span>' : '')
+    + (dg && dg.run ? ' · <span title="' + dg.msg.replace(/["<>]/g, '') + '">' + ic('castle') + ' ดัน ' + dg.run.done + '/' + dg.run.total + '</span>'
+      : dg && !dg.ok ? ' · <span class="warn" title="ลงดันไม่สำเร็จ: ' + dg.msg.replace(/["<>]/g, '') + '">' + ic('xcircle') + ' ดัน</span>' : '');
+  stats.title = (bot ? 'Auto Play: ' + (bot === 'running' ? 'ทำงาน' : 'หยุด') + ' · ' : '') + (st.saver ? 'หน้าประหยัดพลังงาน · ' : '') + stats.textContent.replace(/^[▶■\s]+/u, '')
     + (afk ? '\nAFK อัตโนมัติล่าสุด ' + new Date(afk.at).toLocaleTimeString('th-TH') + ': ' + afk.msg : '')
     + (wb ? '\nWorld Boss ล่าสุด ' + new Date(wb.at).toLocaleTimeString('th-TH') + ': ' + wb.msg : '')
     + (farm ? '\nจุดฟาร์มล่าสุด ' + new Date(farm.at).toLocaleTimeString('th-TH') + ': ' + farm.msg : '')
@@ -266,6 +317,7 @@ let lastOpenKey = '';
 // แจ้งเตือนบอทหยุด: จอที่ Auto Play เพิ่งเปลี่ยนจากทำงาน → หยุด (หายเมื่อกลับมาทำงานหรือปิดจอ) · แสดงจำนวนในชื่อแท็บเบราว์เซอร์ด้วย
 const lastBot = {}, botAlerts = new Set();
 const paused = new Set(); // จอที่หยุด auto อยู่ (ตั้งจาก cfg.paused แล้วซิงก์จาก /status)
+const bwSeen = {}; // n → เวลาของ botWatchLast ที่แสดงแล้ว (ไม่เติมตอนเปิดหน้า: เห็นครั้งแรก = แค่จำ)
 const prevSt = {}, expectClose = new Set(); // สถานะรอบก่อนของแต่ละจอ / จอที่ผู้ใช้สั่งปิดเอง (ไม่แจ้งว่าปิดไปเอง)
 
 // --- แจ้งเตือน: Notification API + เสียง WebAudio (ไม่มีไฟล์เสียง) · เปิด/ปิดใน "ตั้งค่า" เก็บใน localStorage
@@ -280,8 +332,11 @@ function beep() {
     o.start(); o.stop(audioCtx.currentTime + 0.25);
   } catch (_) {}
 }
-function notify(text) {
+let notifyEv = { discord: [], browser: [] }; // เหตุการณ์ที่เลือกไว้ (จาก cfg.notifyEvents)
+// กระดิ่ง (log) เก็บทุกข้อความ · เสียง/แจ้งเตือนเบราว์เซอร์เฉพาะเหตุการณ์ที่ติ๊กไว้ในตาราง (key ว่าง = ส่งเสมอ)
+function notify(text, key) {
   log(text, true);
+  if (key && !notifyEv.browser.includes(key)) return;
   if (notif.sound) beep();
   if (notif.on && window.Notification && Notification.permission === 'granted') new Notification('Lumivara Multi-Launcher', { body: text });
 }
@@ -299,7 +354,7 @@ function setPaused(n, on) {
 }
 const BASE_TITLE = document.title;
 function updateAlertTitle() {
-  document.title = (botAlerts.size ? '(🔴 ' + botAlerts.size + ' บอทหยุด) ' : '') + BASE_TITLE;
+  document.title = (botAlerts.size ? '(' + botAlerts.size + ' บอทหยุด) ' : '') + BASE_TITLE;
 }
 
 function refreshStatus() {
@@ -326,6 +381,7 @@ function refreshStatus() {
       $('kpiCpu').textContent = cpu.toFixed(1);
       $('kpiOnline').textContent = online === null ? '–' : online.toLocaleString('en-US');
       updateAlertTitle();
+      renderFooter();
       // จอเปิด/ปิดเปลี่ยน → อัปเดต ● ○ ในตัวเลือกจอของแถบดาเมจ (ไม่สร้างใหม่ทุกรอบ — dropdown ที่เปิดค้างจะได้ไม่ปิดเอง)
       const openKey = [...openNow].sort().join();
       if (openKey !== lastOpenKey) { lastOpenKey = openKey; renderDmgScreens(); }
@@ -455,6 +511,8 @@ rowList.addEventListener('click', (e) => {
     removeScreen(n, btn);
   } else if (btn.classList.contains('update-btn')) {
     restartScreen(n);
+  } else if (btn.classList.contains('dg-daily')) {
+    dgDaily(n).catch(fail);
   } else if (btn.classList.contains('dg-open')) {
     openDungeon(n);
   } else if (btn.classList.contains('farm-go')) {
@@ -519,18 +577,30 @@ function saveFarm(row) {
 const dgDialog = $('dgDialog');
 let dgList = null;
 function showDgStatus(dg) {
-  $('dgStatus').textContent = dg ? (dg.ok ? '' : '✗ ') + dg.msg + ' (' + new Date(dg.at).toLocaleTimeString('th-TH') + ')' : '';
+  $('dgStatus').textContent = dg ? (dg.ok ? '' : 'ไม่สำเร็จ: ') + dg.msg + ' (' + new Date(dg.at).toLocaleTimeString('th-TH') + ')' : '';
   $('dgStatus').classList.toggle('warn', !!dg && !dg.ok);
   $('dgStop').disabled = !(dg && dg.run);
 }
 // รอบที่เหลือวันนี้ต่อดัน จาก dgDay ของจอ (client v20) — สูตรเดียวกับเกม: วันที่ไม่ใช่วันนี้ (เวลาไทย) = ยังไม่ได้ลง · ไม่มีข้อมูล = ไม่โชว์
+const dgLeft = (day, k) => day === undefined ? null : Math.max(0, 10 - (day && day.day === new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10) ? Number(day[k]) || 0 : 0)); // null = ไม่รู้ (client เก่า)
 function showDgLeft(day) { // undefined = client เก่า (ไม่โชว์) · null = ยังไม่เคยลง
-  const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
   $('dgTiers').querySelectorAll('.dg-left').forEach((el) => {
-    const used = day && day.day === today ? Math.max(0, Number(day[el.dataset.kind]) || 0) : 0;
-    el.textContent = day !== undefined ? 'วันนี้เหลือ ' + Math.max(0, 10 - used) + '/10' : '';
-    el.classList.toggle('warn', !!day && used >= 10);
+    const l = dgLeft(day, el.dataset.kind);
+    el.textContent = l === null ? '' : 'วันนี้เหลือ ' + l + '/10';
+    el.classList.toggle('warn', l === 0);
   });
+}
+// ปุ่มในเมนู ⋮ "ลง Daily ตอนนี้": ลงทุกดันที่ยังเหลือโควตาวันนี้ด้วยระดับที่บันทึกไว้ — ถามยืนยันเสมอ (ใช้ตั๋วจริง) · ไม่แก้โหมดที่บันทึกไว้
+async function dgDaily(n) {
+  if (!dgList) dgList = await get('/dungeons').catch(() => null);
+  if (!dgList || !dgList.ok) return log('อ่านรายการดันเจี้ยนไม่ได้: ' + ((dgList && dgList.error) || 'launcher รุ่นเก่า — ปิดแล้วเปิด launcher ใหม่'));
+  const todo = dgList.kinds.filter((k) => dgLeft(dgDays[n], k.id) !== 0);
+  if (!todo.length) return log('จอที่ ' + n + ' วันนี้ลงครบทุกดันแล้ว', true);
+  const part = (k) => { const l = dgLeft(dgDays[n], k.id); return k.name + (l === null ? '' : ' เหลือ ' + l + '/10'); };
+  if (!confirm('ลง Daily ' + todo.length + ' ดัน (' + todo.map(part).join(', ') + ') บนจอ "' + nameOf(n) + '"?\n\nใช้ Dungeon Ticket ดันละ 1 ใบ (ตั๋วหมดจะซื้อด้วย Silver) · ใช้ระดับที่ตั้งไว้ใน "ตั้งค่าดันเจี้ยน" · World Boss มาก่อนถ้าเปิดอยู่ · ไม่เปลี่ยนค่าที่บันทึกไว้')) return;
+  const data = await post('/dungeongo/' + n, { mode: 'daily' });
+  log(data.ok ? 'จอที่ ' + n + ' เริ่มลง Daily แล้ว' : 'ลง Daily ไม่ได้: ' + data.error, !data.ok);
+  refreshStatus();
 }
 // แท็บ: ลงดันเดียว = เห็นแค่ดันที่เลือก + ระดับของดันนั้น + จำนวนรอบ · Daily = ระดับของทุกดัน (ค่าที่ตั้งไว้ไม่หายเมื่อสลับ)
 function dgMode() {
@@ -725,7 +795,7 @@ function dmgAddRows(log, names) {
     row.append(
       dmgCell(t.toLocaleTimeString('th-TH', { hour12: false }), 't'),
       dmgCell(skillName(x.skill), 's'),
-      dmgCell(fmt(x.dmg) + (x.crit ? ' ✦' : ''), 'd'),
+      dmgCell(fmt(x.dmg) + '', 'd'),
       dmgCell(names[x.mob] || '…', 'm' + (names[x.mob] ? '' : ' noname')),
     );
     frag.prepend(row);
@@ -875,7 +945,7 @@ $('dmgOnlyCrit').addEventListener('change', (e) => $('dmgLog').classList.toggle(
 $('dmgDebug').addEventListener('click', () => {
   if (!dmg.n) return;
   post('/dmgdebug/' + dmg.n)
-    .then((data) => alert(data.ok ? '🐞 บันทึก ' + data.count + ' เหตุการณ์ไว้ที่ ' + data.path : 'บันทึกไม่สำเร็จ: ' + data.error))
+    .then((data) => alert(data.ok ? 'บันทึก ' + data.count + ' เหตุการณ์ไว้ที่ ' + data.path : 'บันทึกไม่สำเร็จ: ' + data.error))
     .catch(fail);
 });
 $('dmgReset').addEventListener('click', () => {
@@ -975,6 +1045,27 @@ $('saveConfig').addEventListener('click', () => {
     .catch(fail);
 });
 
+$('evBody').addEventListener('change', () => { // ตารางเหตุการณ์: ส่งทั้งชุดทุกครั้งที่ติ๊ก
+  const pick = (ch) => [...$('evBody').querySelectorAll('input[data-ch="' + ch + '"]:checked')].map((c) => c.dataset.key);
+  const next = { discord: pick('discord'), browser: pick('browser') };
+  post('/settings', { notifyEvents: next }).then((d) => { if (d.ok) notifyEv = next; else log(d.error); }).catch(fail);
+});
+
+$('cfgBotWatch').addEventListener('change', (e) => {
+  post('/settings', { botWatchMin: Number(e.target.value) }).then((data) => {
+    $('cfgLog').textContent = data.ok ? 'บอทหยุดนาน: ' + e.target.selectedOptions[0].textContent + (e.target.value > 0 ? ' → กด Start ให้ → รีเฟรช → แจ้งเตือน' : '') : data.error;
+  }).catch(fail);
+});
+
+// Discord webhook: URL เก็บฝั่ง server เท่านั้น ช่องกรอกเป็น password และล้างหลังบันทึก
+const discordPost = (url) => post('/discord', { url }).then((d) => { $('cfgDiscord').value = ''; if (d.ok) showDiscord(d.discordSet); $('discordInfo').textContent = d.ok ? $('discordInfo').textContent : d.error; }).catch(fail);
+$('discordSave').addEventListener('click', () => { const u = $('cfgDiscord').value.trim(); if (u) discordPost(u); });
+$('discordClear').addEventListener('click', () => { if (confirm('ลบ URL webhook Discord?')) discordPost(''); });
+$('discordTest').addEventListener('click', () => {
+  $('discordInfo').textContent = 'กำลังส่ง…';
+  post('/discord-test').then((d) => { $('discordInfo').textContent = d.ok ? 'ส่งทดสอบแล้ว — ดูใน Discord' : 'ส่งไม่สำเร็จ: ' + d.error; }).catch(fail);
+});
+
 $('cfgFps').addEventListener('change', (e) => {
   post('/settings', { hiddenFps: Number(e.target.value) }).then((data) => {
     $('cfgLog').textContent = data.ok ? 'ตั้งเฟรมเรตตอนซ่อนเป็น ' + e.target.selectedOptions[0].textContent + ' แล้ว' : data.error;
@@ -1026,3 +1117,27 @@ $('mainMenu').addEventListener('click', (e) => {
   $('mainMenu').hidePopover();
   $(b.dataset.open).showModal();
 });
+
+// --- footer: ตารางเวลาวันนี้ (ไม่ยิง API ใด ๆ — คิดจากนาฬิกาเครื่องกับ cfg ของ launcher เอง) ---
+// ponytail: บอสเกิดทุก 3 ชม. ตรงชั่วโมงที่หาร 3 ลงตัว (เวลาไทย) เปิดประตู 5.5 นาที ตามที่อ่านจากเกมเมื่อ 2026-12-19
+// ถ้าเกมเปลี่ยนรอบ/ระยะเวลา ต้องมาแก้ BOSS_EVERY_H / BOSS_OPEN_MS ตรงนี้
+const BOSS_EVERY_H = 3, BOSS_OPEN_MS = 5.5 * 60000, TH_OFFSET_MS = 7 * 3600000;
+let footCfg = {};
+const dgRun = {}; // เลขจอ → { done, total } ถ้ากำลังลงดัน (จาก /status ใน setRowState)
+function minText(ms) { const m = Math.ceil(ms / 60000); return m >= 60 ? Math.floor(m / 60) + ' ชม. ' + (m % 60) + ' นาที' : m + ' นาที'; }
+function renderFooter() {
+  const now = Date.now(), round = BOSS_EVERY_H * 3600000, start = Math.floor((now + TH_OFFSET_MS) / round) * round - TH_OFFSET_MS;
+  const hh = (t) => String(new Date(t + TH_OFFSET_MS).getUTCHours()).padStart(2, '0') + ':00';
+  $('ftBossT').textContent = now - start < BOSS_OPEN_MS ? 'บอสเปิดอยู่ ปิดใน ' + minText(BOSS_OPEN_MS - (now - start))
+    : 'บอสรอบถัดไป ' + hh(start + round) + ' (อีก ' + minText(start + round - now) + ')';
+  const parts = [];
+  for (const n of Object.keys(footCfg.dungeon || {})) {
+    const t = footCfg.dungeon[n] && footCfg.dungeon[n].time;
+    if (!t || !rowList.querySelector('.row[data-n="' + n + '"]')) continue;
+    parts.push(nameOf(n) + (dgRun[n] ? ' ลงดัน ' + dgRun[n].done + '/' + dgRun[n].total : ' ' + t));
+  }
+  $('ftDungeonT').textContent = parts.length ? parts.join(' · ') : '';
+}
+function loadFooter() { get('/config').then((cfg) => { footCfg = cfg; renderFooter(); }).catch(() => {}); }
+loadFooter();
+setInterval(loadFooter, 30000);

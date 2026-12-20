@@ -30,6 +30,7 @@
     </nav>
     <div id="mainMenu" class="menu main-menu" popover role="menu">
       <button type="button" data-open="setDialog" role="menuitem">ตั้งค่า</button>
+      <button type="button" data-open="notiDialog" role="menuitem">แจ้งเตือน</button>
       <button type="button" data-open="keysDialog" role="menuitem">คีย์ลัดในหน้าต่างเกม</button>
     </div>
     <div id="notiPop" class="noti-pop" popover>
@@ -58,7 +59,7 @@
     <button id="tileAll" title="จัดทุกจอที่แสดงอยู่ให้เต็มจอภาพแบบตาราง (ออกจาก PiP/เต็มจอให้อัตโนมัติ)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>จัดเรียง</button>
     <button id="toggleAll" title="ซ่อน / เรียกกลับทุกจอ (Ctrl+Shift+H)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>ซ่อน/แสดง</button>
     <button id="muteAll" title="ปิด / เปิดเสียงทุกจอ" aria-label="ปิด / เปิดเสียงทุกจอ"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4zM22 9l-6 6M16 9l6 6"/></svg>เสียง</button>
-    <button id="pauseAll" title="หยุด/เริ่ม ระบบอัตโนมัติ (ฟาร์ม, World Boss, ดันเจี้ยน, AFK) ทุกจอพร้อมกัน — ค่าที่ตั้งไว้ไม่หาย">⏸ หยุด auto ทุกจอ</button>
+    <button id="pauseAll" title="หยุด/เริ่ม ระบบอัตโนมัติ (ฟาร์ม, World Boss, ดันเจี้ยน, AFK) ทุกจอพร้อมกัน — ค่าที่ตั้งไว้ไม่หาย"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>หยุด auto ทุกจอ</button>
     <span class="bar-gap"></span>
     <span class="bar-sep"></span>
     <button id="quitAll" class="danger">ปิดทุกจอ</button>
@@ -130,7 +131,7 @@
       <input type="text" class="title-input" maxlength="60" title="ชื่อหน้าต่าง — แก้ได้ทุกเมื่อ แม้จอเปิดอยู่ (โฟลเดอร์ข้อมูลไม่เปลี่ยน)">
       <span class="ver" title="เวอร์ชันโค้ดหน้าต่างเกมของจอนี้"></span>
       <span class="folder"></span>
-      <button class="pause-tag" hidden title="จอนี้หยุดระบบอัตโนมัติอยู่ — คลิกเพื่อให้ทำงานต่อ">⏸ หยุด auto</button>
+      <button class="pause-tag" hidden title="จอนี้หยุดระบบอัตโนมัติอยู่ — คลิกเพื่อให้ทำงานต่อ"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>หยุด auto</button>
       <span class="live" title="ตัวเลขสดของจอนี้ (อัปเดตทุก 5 วินาที) — กดปุ่มกราฟเพื่อดูละเอียด"></span>
       <span class="stats"></span>
       <!-- ปุ่มที่ใช้บ่อย (แสดงเฉพาะตอนจอเปิด) — ที่เหลืออยู่ในเมนู ⋮ -->
@@ -160,6 +161,7 @@
         <label title="ตาย, เกมโหลดใหม่, เดินออกห่างจากจุดเกิน 25 ช่อง หรืออยู่แผนที่อื่นตอนบอทหยุด (รวมหลังจบ World Boss) — ให้กลับไปจุดฟาร์มแล้วเริ่ม Auto Play ใหม่"><input type="checkbox" class="farm-auto"> กลับจุดฟาร์มเอง</label>
         <button class="farm-go" title="เดินทางไปจุดฟาร์มเดี๋ยวนี้ แล้วเริ่ม Auto Play ที่จุดนั้น">ไปจุดฟาร์ม</button>
         <div class="menu-h">ดันเจี้ยน</div>
+        <button class="dg-daily" title="ลง Daily ตอนนี้: ลงทุกดันที่เหลือโควตาวันนี้ ดันละ 1 รอบ ด้วยระดับที่ตั้งไว้ (ไม่เปลี่ยนค่าที่บันทึกไว้)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M9 16l2 2 4-4"/></svg> ลง Daily ตอนนี้</button>
         <button class="dg-open" title="ตั้งดันเจี้ยน ระดับ จำนวนรอบ/Daily และเวลาเริ่ม แล้วสั่งลงดันอัตโนมัติ">ตั้งค่าดันเจี้ยน…</button>
         <div class="menu-h">ข้อมูล</div>
         <button class="backup-btn" title="คัดลอกข้อมูลจอนี้ไปโฟลเดอร์ backups (ต้องปิดจอก่อน)">สำรองข้อมูล</button>
@@ -208,11 +210,32 @@
       <div id="cfgLog"></div>
       <label for="cfgFps">เฟรมเรตตอนซ่อนหน้าต่าง <span class="info" tabindex="0" role="img" aria-label="จำกัดแล้วประหยัด CPU มาก (ไม่จำกัด = วาดเต็มรีเฟรชเรตจอแม้มองไม่เห็น) ถ้าเกมช้าหรือ AFK สะดุด ให้เพิ่มหรือกลับไปไม่จำกัด · มีผลทันที" title="จำกัดแล้วประหยัด CPU มาก (ไม่จำกัด = วาดเต็มรีเฟรชเรตจอแม้มองไม่เห็น) ถ้าเกมช้าหรือ AFK สะดุด ให้เพิ่มหรือกลับไปไม่จำกัด · มีผลทันที"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg></span></label>
       <select id="cfgFps"></select>
+      <label for="cfgBotWatch">บอทหยุดนานแล้วแก้ให้เอง</label>
+      <select id="cfgBotWatch" title="บอทหยุดต่อเนื่องเกินเวลานี้ → กด Start ให้ → ผ่านไปอีกเท่านี้ยังหยุดก็รีเฟรชจอ → ยังหยุดอีกก็แจ้งเตือน · ไม่ยุ่งกับจอที่หยุด auto, อยู่ในดัน/มิติบอส/หน้าประหยัดพลังงาน หรือกำลังฟาร์ม/ลงดัน"></select>
+    </div>
+    </dialog>
+
+  <dialog id="notiDialog" class="info-dialog" aria-labelledby="notiDialogT">
+    <div class="info-head"><h3 id="notiDialogT"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>แจ้งเตือน</h3><form method="dialog"><button class="icon-btn" aria-label="ปิด" title="ปิด"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></form></div>
+    <div class="settings-body">
+      <h4 class="set-h first">เหตุการณ์ที่ต้องการให้เตือน</h4>
+      <table class="ev-table"><thead><tr><th>เหตุการณ์</th><th>Discord</th><th>เบราว์เซอร์ / เสียง</th></tr></thead><tbody id="evBody"></tbody></table>
+      <div class="side-note">กระดิ่งมุมขวาบนเก็บทุกเหตุการณ์เสมอ ตารางนี้เลือกเฉพาะที่จะส่งไป Discord และที่จะเด้งแจ้งเตือน/ส่งเสียง</div>
+      <h4 class="set-h">เบราว์เซอร์</h4>
       <label><input type="checkbox" id="cfgNotify"> แจ้งเตือนผ่านเบราว์เซอร์ <span class="info" tabindex="0" role="img" aria-label="เมื่อบอทหยุด / ตัวละครตาย / ตั๋วดันหมดหรือ Silver ไม่พอ / จอค้างกำลังกู้คืน / จอปิดไปเอง (ติ๊กแล้วเบราว์เซอร์จะขออนุญาต)" title="เมื่อบอทหยุด / ตัวละครตาย / ตั๋วดันหมดหรือ Silver ไม่พอ / จอค้างกำลังกู้คืน / จอปิดไปเอง (ติ๊กแล้วเบราว์เซอร์จะขออนุญาต)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg></span></label>
       <label><input type="checkbox" id="cfgSound"> เสียงเตือน <span class="info" tabindex="0" role="img" aria-label="เสียงสั้น ๆ ตอนมีเหตุการณ์แจ้งเตือนข้างบน" title="เสียงสั้น ๆ ตอนมีเหตุการณ์แจ้งเตือนข้างบน"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg></span></label>
       <div id="notifInfo" class="side-note"></div>
+      <h4 class="set-h">แจ้งเตือนผ่าน Discord</h4>
+      <label for="cfgDiscord">URL webhook</label>
+      <input type="password" id="cfgDiscord" autocomplete="off" placeholder="วาง URL webhook (https://discord.com/api/webhooks/…)">
+      <div class="set-btns">
+        <button id="discordSave">บันทึก URL</button>
+        <button id="discordTest">ทดสอบส่ง</button>
+        <button id="discordClear">ลบ URL</button>
+      </div>
+      <div id="discordInfo" class="side-note"></div>
     </div>
-    </dialog>
+  </dialog>
 
   <dialog id="keysDialog" class="info-dialog" aria-labelledby="keysDialogT">
     <div class="info-head"><h3 id="keysDialogT"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>คีย์ลัดในหน้าต่างเกม</h3><form method="dialog"><button class="icon-btn" aria-label="ปิด" title="ปิด"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></form></div>
@@ -224,6 +247,9 @@
       <p>เกมแครช / ค้างเกิน 30 วินาที / เน็ตหลุด → จอจะโหลดเกมใหม่เอง (ดูจำนวนครั้งได้ที่ "กู้คืน")</p>
     </div>
     </dialog>
+
+  <!-- footer: ตารางเวลาวันนี้ (บอสรอบถัดไป + เวลาลงดันของแต่ละจอ) — ไม่มีปุ่ม, คำนวณในหน้าเว็บจากนาฬิกาเครื่อง -->
+  <footer id="footer" class="foot" aria-label="ตารางเวลาวันนี้"><span id="ftBoss"><svg class="i ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><path d="M8 20v2h8v-2M12.5 17l-.5-1-.5 1h1z"/><path d="M16 20a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20"/></svg><span id="ftBossT"></span></span><span id="ftDungeon"><svg class="i ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 20v-9H2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2Z"/><path d="M18 11V4H6v7M15 22v-4a3 3 0 0 0-3-3 3 3 0 0 0-3 3v4M22 11V9M2 11V9M6 4V2M18 4V2M10 4V2M14 4V2"/></svg><span id="ftDungeonT"></span></span></footer>
 
   <script src="/app.js"></script>
 </body>

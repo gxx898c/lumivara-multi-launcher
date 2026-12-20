@@ -8,6 +8,7 @@ const http = require('http');
 const { spawn, exec, execSync } = require('child_process');
 const path = require('path');
 const fs = require('fs');
+const https = require('https');
 
 const PORT = 4321;
 const CONTROL_BASE_PORT = 4400; // จอที่ N ฟังคำสั่งที่พอร์ต 4400+N
@@ -21,6 +22,17 @@ const MAX_INSTANCES = 50; // พอร์ตควบคุมใช้ 4401-445
 // 8 = ตัวนับดาเมจ (GET /damage, action dmgReset), 9 = ที่มาดาเมจ (summon/dot) + GET /damage-debug, 10 = สถิติฆ่ามอน (kills), 11 = EXP/silver ต่อเวลา (econ), 12 = แยกที่มาดาเมจ: ระเบิดคอมโบธาตุ / การ์ด, 13 = แก้ป้ายการ์ดผิด + ระเบิด/การ์ดไม่นับเป็นครั้งที่ตี, 14 = จำนวนคนออนไลน์ทั้งเซิร์ฟใน /state (online)
 const CLIENT_VERSION = 21; // 21 = /maps ใช้แค่ไฟล์ที่โหลดไว้แล้ว · 20 = /state มี dgDay (รอบดันที่ลงแล้ววันนี้) · 19 = ดันเจี้ยน: /state มี dg, GET /dungeons, action clickWorld, element dungeon-toggle/dkind-/dsrc-/dtab-tier/dgroup-/dg-leave · 17 = จุดฟาร์ม: /state มี pos/dead, action walkTo, element area-<id>/minimap-coords/wm-zoom-out · 18 = GET /maps (แผนที่ทั้งหมดจากเกม)
 const OUTDATED = 'จอนี้ยังใช้โค้ดหน้าต่างเกมรุ่นเก่า — ปิดจอแล้วเปิดใหม่ 1 ครั้ง';
+// ต้องอยู่เหนือ loadConfig (ถ้าอยู่ใต้ loadConfig จะ throw แล้วรีเซ็ต config.json)
+const BW_CHOICES = [0, 3, 5, 10, 15];
+// เหตุการณ์ที่เลือกแจ้งเตือนได้ (Discord / เบราว์เซอร์+เสียง) — key ใช้ทั้ง server และหน้าเว็บ (หน้าเว็บอ่านรายการจาก GET /config notifyEventList)
+const NOTIFY_EVENTS = [
+  ['botStop', 'บอทหยุด'], ['dead', 'ตัวละครตาย'], ['recover', 'จอค้าง กำลังกู้คืน'], ['dgTicket', 'ลงดันไม่ได้ (ตั๋ว/Silver)'], ['closed', 'จอปิดไปเอง'], ['botStuck', 'บอทค้าง แก้ไม่สำเร็จ'],
+  ['dgDone', 'ลงดันครบทุกรอบ'], ['dgFail', 'ลงดันไม่สำเร็จ (เหตุอื่น)'], ['wbOk', 'เข้า World Boss สำเร็จ'], ['wbFail', 'เข้า World Boss ไม่สำเร็จ'], ['farmFail', 'ไปจุดฟาร์มไม่สำเร็จ'], ['botFixed', 'ระบบแก้บอทให้ (กด Start / รีเฟรช)'],
+];
+const NOTIFY_KEYS = NOTIFY_EVENTS.map((e) => e[0]);
+const NOTIFY_DEFAULT = NOTIFY_KEYS.filter((k) => k !== 'wbOk' && k !== 'botFixed'); // สองอย่างนี้เกิดบ่อย ปิดไว้ก่อน
+const cleanKeys = (v) => (Array.isArray(v) ? NOTIFY_KEYS.filter((k) => v.includes(k)) : [...NOTIFY_DEFAULT]);
+const DISCORD_RE = /^https:\/\/(discord\.com|discordapp\.com)\/api\/webhooks\/\d+\/[\w-]+$/;
 const FPS_CHOICES = [0, 20, 10, 5]; // เฟรมเรตเกมตอนซ่อน — 0 = ไม่จำกัด (ค่าเดิม)
 const ACTIONS = ['pip', 'fullscreen', 'refresh', 'mute', 'focus', 'hide', 'show', 'toggleHide', 'quit', 'dmgReset'];
 // โฟลเดอร์แคชของ Chromium — ไม่ต้องสำรอง (ใหญ่ ~130 MB/จอ และสร้างใหม่เองได้)
@@ -31,6 +43,9 @@ const DEFAULT_CONFIG = {
   titles: {}, autoStart: [], hiddenFps: 0,
   autoAfk: [], // จอที่ให้เข้าหน้าประหยัดพลังงานเองทุกครั้งที่เกมโหลดใหม่ (เปิด/รีเฟรช/กู้คืน)
   worldBoss: [], // จอที่ให้เข้า World Boss เองเมื่อบอสเปิด
+  notifyEvents: { discord: [], browser: [] }, // เหตุการณ์ที่แจ้ง (ค่าเริ่มต้นดู NOTIFY_DEFAULT) · กระดิ่งในหน้าเว็บเก็บทุกเหตุการณ์เสมอ
+  botWatchMin: 0, // บอทหยุดนานเกินกี่นาทีให้แก้เอง (กด Start → รีเฟรช → แจ้งเตือน) · 0 = ปิด · เลือกได้ BW_CHOICES
+  discordWebhook: '', // URL webhook ของ Discord สำหรับแจ้งเตือน (ไม่ส่งกลับทาง GET /config) · '' = ไม่ใช้
   paused: [], // จอที่กด "หยุด auto" ชั่วคราว — farm/World Boss/ดัน/AFK อัตโนมัติไม่ยุ่งกับจอนี้ (ค่าที่ตั้งไว้ไม่หาย)
   dungeon: {}, // ดันเจี้ยนอัตโนมัติต่อจอ { "N": { mode: count|daily, kind, count, tiers: {kind: map}, time: "HH:MM"|'', ran } }
   farm: {}, // จุดฟาร์มต่อจอ { "N": { area, x, y, auto } } — area = id แผนที่ในเกม (เช่น lunar), x,y = พิกัดใต้มินิแมป
@@ -50,6 +65,8 @@ const cleanFarm = (v) => (v && typeof v.area === 'string' && /^\w{1,32}$/.test(v
 const hasXY = (spot) => spot.x !== null && spot.y !== null;
 // ดันเจี้ยนอัตโนมัติ (ดูส่วน "ดันเจี้ยนอัตโนมัติ" ด้านล่าง)
 const DG_LIMIT = 10; // เกมให้ลง 10 รอบ/ดัน/วัน รีเซ็ตเที่ยงคืนเวลาไทย
+const DG_TRIES = 3, DG_RETRY_MS = 10000; // เข้าดันไม่ได้ (เหตุชั่วคราว) ลองใหม่ได้ รวม 3 ครั้ง ห่างกัน 10 วิ (probe อัปเดตทุก 5 วิ จึงต้องรอก่อนเช็กว่าเข้าไปแล้วหรือยัง)
+const DG_NOTE_FATAL = /ticket|silver|ตั๋ว|ครบ/i; // เหตุที่ลองซ้ำก็ไม่หาย: ตั๋ว/Silver/โควตาวันนี้
 const DG_STEP = 250; // px โลก: ไกลกว่านี้คลิกจุดกลางทางก่อน (ให้จุดคลิกอยู่ในจอเสมอ)
 // รอบที่ลงแล้ววันนี้จาก /state dgDay = snapshot.self.depthsDay {day, depths, reef, …} (สูตรเดียวกับเกม: วันไม่ตรง = 0)
 const dgUsed = (day, k) => (day && day.day === new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10) ? Math.max(0, Number(day[k]) || 0) : 0);
@@ -91,6 +108,9 @@ function loadConfig() {
       autoStart: Array.isArray(parsed.autoStart) ? [...new Set(parsed.autoStart.filter(isScreen))].sort((a, b) => a - b) : [],
       autoAfk: Array.isArray(parsed.autoAfk) ? [...new Set(parsed.autoAfk.filter(isScreen))].sort((a, b) => a - b) : [],
       worldBoss: Array.isArray(parsed.worldBoss) ? [...new Set(parsed.worldBoss.filter(isScreen))].sort((a, b) => a - b) : [],
+      notifyEvents: { discord: cleanKeys((parsed.notifyEvents || {}).discord), browser: cleanKeys((parsed.notifyEvents || {}).browser) },
+      botWatchMin: BW_CHOICES.includes(parsed.botWatchMin) ? parsed.botWatchMin : 0,
+      discordWebhook: typeof parsed.discordWebhook === 'string' && DISCORD_RE.test(parsed.discordWebhook) ? parsed.discordWebhook : '',
       paused: Array.isArray(parsed.paused) ? [...new Set(parsed.paused.filter(isScreen))].sort((a, b) => a - b) : [],
       farm: Object.fromEntries(Object.entries(parsed.farm && typeof parsed.farm === 'object' ? parsed.farm : {})
         .filter(([k]) => isScreen(Number(k))).map(([k, v]) => [k, cleanFarm(v)]).filter(([, v]) => v)),
@@ -435,6 +455,12 @@ const thaiDay = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 1
 const worldBossQuota = {}; // n → { day, used, limit, src: 'game' | 'launcher' } (แนบใน /status)
 const quotaOf = (n) => (worldBossQuota[n] && worldBossQuota[n].day === thaiDay() ? worldBossQuota[n] : { day: thaiDay(), used: 0, limit: WB_LIMIT, src: 'launcher' });
 const quotaFull = (n) => quotaOf(n).used >= quotaOf(n).limit;
+// ออกจากดันเพื่อเข้า World Boss ได้ไหม (ห้ามยิง API เกม จึงใช้นาฬิกา): บอสเกิดทุก 3 ชม. ตรงเวลาไทย (+~50 วิ), ปิดรับเข้า ~+350 วิ (วัดจาก /api/world-boss รอบ 21:00)
+// ธง wb ของเกมช้าได้ ~60 วิหลังเกิด และค้าง ~65 วิหลังจบ จึงใช้ธงอย่างเดียวไม่ได้ · need = วินาทีที่ต้องการเผื่อ (เช่น เปิดหีบให้เสร็จก่อน)
+// ponytail: ตาราง 3 ชม. ฝังไว้ ถ้าเกมเปลี่ยนตารางต้องแก้ที่นี่
+const WB_ENTRY_S = 290; // = ปิดรับ 350 − เผื่อ 60 วิให้ออกจากดัน + runWorldBoss
+const wbSinceS = (now = Date.now()) => ((now + 7 * 3600e3) % (3 * 3600e3)) / 1000;
+const wbCanEnter = (n, st, need = 0, now = Date.now()) => !!st.wb && CONFIG.worldBoss.includes(n) && !isPaused(n) && !quotaFull(n) && wbSinceS(now) + need < WB_ENTRY_S;
 
 const elementOf = (n, id) => callInstance(n, 'GET', '/element?id=' + id);
 async function waitElement(n, id, ok, ms = 3000) {
@@ -524,7 +550,7 @@ async function runWorldBoss(n) {
     let b = await elementOf(n, 'world-boss-button');
     if (!b || !b.visible) {
       const m = await elementOf(n, 'menu-more-button');
-      if (!m || !m.visible) throw new Error('ไม่เจอปุ่มเมนู ☰ ของเกม');
+      if (!m || !m.visible) throw new Error('ไม่เจอปุ่มเมนู (สามขีด) ของเกม');
       await clickPoint(n, m.x, m.y);
       b = await waitElement(n, 'world-boss-button', (e) => e.visible);
       if (!b) throw new Error('เปิดเมนูแล้วไม่เจอปุ่ม World Boss');
@@ -797,7 +823,7 @@ async function openDungeonWindow(n) {
   let b = await elementOf(n, 'dungeon-toggle'); // ปุ่มบนแถบเครื่องมือ (สลับเปิด/ปิด) — แถบแคบอาจอยู่ในเมนู ☰
   if (!b || !b.visible) {
     const m = await elementOf(n, 'menu-more-button');
-    if (!m || !m.visible) throw new Error('ไม่เจอปุ่มดันเจี้ยนและปุ่มเมนู ☰ ของเกม');
+    if (!m || !m.visible) throw new Error('ไม่เจอปุ่มดันเจี้ยนและปุ่มเมนู (สามขีด) ของเกม');
     await clickPoint(n, m.x, m.y);
     b = await waitElement(n, 'dungeon-toggle', (e) => e.visible);
     if (!b) throw new Error('เปิดเมนูแล้วไม่เจอปุ่มดันเจี้ยน');
@@ -807,7 +833,7 @@ async function openDungeonWindow(n) {
 }
 
 async function enterDungeon(n, kind, src) {
-  const fail = async (msg) => { await screenAction(n, 'key?k=Escape').catch(() => {}); throw new Error(msg); };
+  const fail = async (msg, fatal = false) => { await screenAction(n, 'key?k=Escape').catch(() => {}); throw Object.assign(new Error(msg), { fatal }); }; // fatal = ลองซ้ำไม่หาย
   await openDungeonWindow(n);
   const tab = await waitElement(n, 'dkind-' + kind + '&scroll=1', (e) => e.visible);
   if (!tab) await fail('ไม่เจอดัน ' + kind + ' ในหน้าต่าง Dungeons');
@@ -815,7 +841,7 @@ async function enterDungeon(n, kind, src) {
   await sleep(400);
   if (src) {
     const band = ((await getDungeons(n)) || { tiers: [] }).tiers.find((t) => t.maps.some((m) => m.id === src));
-    if (!band) await fail('ไม่รู้จักระดับ ' + src);
+    if (!band) await fail('ไม่รู้จักระดับ ' + src, true);
     const t = await elementOf(n, 'dtab-tier');
     if (t && t.visible) { await clickPoint(n, t.x, t.y); await sleep(300); }
     const g = await elementOf(n, 'dgroup-' + band.group);
@@ -828,7 +854,7 @@ async function enterDungeon(n, kind, src) {
   // ตั๋วหมด → เกมซ่อนปุ่มเข้าและแสดงปุ่มซื้อ
   const buy = await elementOf(n, 'dungeon-buy');
   if (buy && buy.visible) {
-    if (buy.disabled) await fail('Dungeon Ticket หมด และ Silver ไม่พอซื้อ');
+    if (buy.disabled) await fail('Dungeon Ticket หมด และ Silver ไม่พอซื้อ', true);
     await clickPoint(n, buy.x, buy.y);
     if (!await waitElement(n, 'dungeon-enter', (e) => e.visible, 10000)) await fail('กดซื้อ Dungeon Ticket แล้วแต่ยังไม่ได้ตั๋ว');
   }
@@ -836,7 +862,8 @@ async function enterDungeon(n, kind, src) {
   if (!go) await fail('ไม่เจอปุ่มเข้าดัน');
   if (go.disabled) {
     const note = await elementOf(n, 'dungeon-note');
-    await fail((note && note.visible && note.text) || 'เกมไม่ให้เข้าดันนี้ตอนนี้ (' + go.text + ')');
+    const why = (note && note.visible && note.text) || 'เกมไม่ให้เข้าดันนี้ตอนนี้ (' + go.text + ')';
+    await fail(why, DG_NOTE_FATAL.test(why));
   }
   await clickPoint(n, go.x, go.y);
   for (let i = 0; i < 15; i++) {
@@ -844,6 +871,28 @@ async function enterDungeon(n, kind, src) {
     if (isDgArea((await stateOf(n)).area)) return;
   }
   await fail('กดเข้าดันแล้ว แต่ยังไม่ได้ย้ายเข้าไป');
+}
+
+// เข้าดัน ลองได้ DG_TRIES ครั้ง · ไม่ลองซ้ำถ้าเหตุคือตั๋ว/Silver/โควตาครบ · ก่อนลองใหม่เช็กว่าเข้าไปแล้วจริงไหม (ลองซ้ำตอนที่เข้าไปแล้ว = เสียตั๋วซ้ำ)
+async function enterWithRetry(n, kind, src, say) {
+  let last;
+  for (let t = 1; t <= DG_TRIES; t++) {
+    if (t > 1) {
+      say(t, last.message);
+      await sleep(DG_RETRY_MS);
+      const st = await stateOf(n);
+      if (isDgArea(st.area)) return;
+      if (dgUsed(st.dgDay, kind) >= DG_LIMIT) throw Object.assign(new Error('ลงดันนี้ครบ ' + DG_LIMIT + ' รอบของวันนี้แล้ว'), { fatal: true });
+      if (wbFirst(n, st)) throw Object.assign(new Error('World Boss เปิดแล้ว เลิกเข้าดัน'), { wb: true });
+      const w = await elementOf(n, 'dungeon-window'); // เปิดหน้าต่างใหม่ทุกครั้งที่ลอง
+      if (w && w.visible) { await screenAction(n, 'key?k=Escape').catch(() => {}); await sleep(500); }
+    }
+    try { return await enterDungeon(n, kind, src); } catch (err) {
+      if (err.fatal || /ไม่ได้เปิดอยู่/.test(err.message)) throw err;
+      last = err;
+    }
+  }
+  throw new Error(`ลงดันไม่สำเร็จ (เหตุอื่น): เข้าดันไม่ได้ ลองแล้ว ${DG_TRIES} ครั้ง — ${last.message}`);
 }
 
 // เปิดหีบ 1 ใบ: คลิกที่หีบ (ไกล → เกมเดินไปหา, ใกล้ → หน้าต่างหีบขึ้น) แล้วกด "เปิดหีบ" และยืนนิ่งจนเปิด
@@ -895,11 +944,11 @@ async function leaveDungeon(n) {
 async function fightDungeon(n) {
   if (dgRange[n] === undefined) dgRange[n] = await botSetup(n, { range: false });
   const t0 = Date.now();
-  let deadSince = 0, failed = 0;
+  let deadSince = 0, failed = 0, preempted = false;
   for (;;) {
     await sleep(3000);
     const st = await stateOf(n);
-    if (!isDgArea(st.area)) return;
+    if (!isDgArea(st.area)) return preempted ? 'wb' : 'done'; // 'wb' = ออกมาเพราะ World Boss (รอบนี้ไม่จบ)
     if (Date.now() - t0 > 40 * 60e3) throw new Error('อยู่ในดันนานเกิน 40 นาที');
     if (st.saver) { await leaveSaver(n).catch(() => {}); continue; }
     if (st.dead) {
@@ -910,6 +959,11 @@ async function fightDungeon(n) {
     }
     deadSince = 0;
     const chests = (st.dg && st.dg.chests) || [];
+    // World Boss มาก่อนดัน: บอสเปิด+ยังเข้าทัน → ออกจากดัน (รอบนี้ถือว่าเสียตั๋วไปแล้ว) · เช็กเฉพาะระหว่างรอบ 3 วิ จึงไม่ขัดจังหวะ openChest ที่กำลังทำ
+    // หีบบอสขึ้นแล้วและเวลายังพอ (เผื่อ 120 วิ) → เปิดหีบให้เสร็จก่อนแล้วออกตามปกติ · หีบบอสเปิดแล้ว = ใกล้ออกอยู่แล้ว
+    const boss0 = chests.find((c) => c.tier === 'boss');
+    preempted = !(boss0 && boss0.opened) && wbCanEnter(n, st) && !(boss0 && wbCanEnter(n, st, 120));
+    if (preempted) { dgSay(n, true, 'ออกจากดันเพื่อเข้า World Boss…'); await leaveDungeon(n); continue; }
     const next = chests.filter((c) => !c.opened && !c.locked && failed < 3)
       .sort((a, b) => (st.dg.me ? Math.hypot(a.x - st.dg.me[0], a.y - st.dg.me[1]) - Math.hypot(b.x - st.dg.me[0], b.y - st.dg.me[1]) : 0))[0];
     if (next) {
@@ -923,9 +977,20 @@ async function fightDungeon(n) {
   }
 }
 
+// รอ World Boss จบ (ทั้งก่อนเข้าดันและหลังออกมาเพราะบอส) · คืน state ล่าสุด
+async function waitWorldBoss(n, st, job, msg = 'รอ World Boss จบก่อนลงดัน…') {
+  for (let w = 0; wbFirst(n, st) || st.area === WB_AREA; w++) {
+    if (w > 120 || (job && job.stop)) throw new Error('รอ World Boss นานเกินไป');
+    dgSay(n, true, msg);
+    await sleep(5000);
+    st = await stateOf(n);
+  }
+  return st;
+}
+
 async function runDungeonJob(n) {
   const job = dgRuns[n];
-  const set = CONFIG.dungeon[n];
+  const set = { tiers: {}, ...CONFIG.dungeon[n], ...(job.mode ? { mode: job.mode } : {}) }; // ไม่เคยตั้งค่า → ทุกดันใช้ระดับที่เกมแนะนำ
   // ลงเท่าที่โควตาวันนี้เหลือ (เกมนับใน depthsDay; null = ยังไม่เคยลง = 0 รอบ) · client เก่าไม่มี dgDay = ลงตามที่ตั้ง เกมกันเองถ้าครบ
   const day = (await stateOf(n)).dgDay;
   const left = (k) => DG_LIMIT - dgUsed(day, k);
@@ -934,50 +999,54 @@ async function runDungeonJob(n) {
   if (!queue.length) return set.mode === 'daily' ? 'วันนี้ลงครบทุกดันแล้ว' : 'วันนี้ลงดันนี้ครบ 10 รอบแล้ว';
   const name = (k) => (((dgCache || {}).kinds || []).find((x) => x.id === k) || { name: k }).name;
   const errors = [];
-  for (const kind of queue) {
-    if (job.stop) break;
-    job.cur = name(kind);
-    let st = await stateOf(n);
-    if ((st.ver || 1) < CLIENT_VERSION) throw new Error(OUTDATED);
-    for (let w = 0; wbFirst(n, st) || st.area === WB_AREA; w++) { // World Boss มาก่อน
-      if (w > 120 || job.stop) throw new Error('รอ World Boss นานเกินไป');
-      dgSay(n, true, 'รอ World Boss จบก่อนลงดัน…');
-      await sleep(5000);
-      st = await stateOf(n);
-    }
-    dgSay(n, true, `กำลังลง ${job.cur} (${job.done + 1}/${job.total})…`);
-    try {
-      if (!isDgArea(st.area)) {
-        if (st.saver) await leaveSaver(n);
-        if (st.dead) { const r = await elementOf(n, 'revive-button'); if (r && r.visible) { await clickPoint(n, r.x, r.y); await sleep(3000); } }
-        await enterDungeon(n, kind, set.tiers[kind]);
+  try {
+    for (const kind of queue) { // queue.push ได้ระหว่างวน (ลองเข้าไม่ทันเพราะ World Boss → ใส่รอบเดิมกลับท้ายคิว)
+      if (job.stop) break;
+      job.cur = name(kind);
+      let st = await stateOf(n);
+      if ((st.ver || 1) < CLIENT_VERSION) throw new Error(OUTDATED);
+      st = await waitWorldBoss(n, st, job); // World Boss มาก่อน
+      dgSay(n, true, `กำลังลง ${job.cur} (${job.done + job.wb + 1}/${job.total})…`);
+      try {
+        if (!isDgArea(st.area)) {
+          if (st.saver) await leaveSaver(n);
+          if (st.dead) { const r = await elementOf(n, 'revive-button'); if (r && r.visible) { await clickPoint(n, r.x, r.y); await sleep(3000); } }
+          await enterWithRetry(n, kind, set.tiers[kind], (t, why) => dgSay(n, true, `กำลังลง ${job.cur} (${job.done + job.wb + 1}/${job.total}) — เข้าดันไม่ได้ ลองใหม่ครั้งที่ ${t}/${DG_TRIES}: ${why}`));
+        }
+        if (await fightDungeon(n) === 'wb') {
+          // ออกจากดันเพราะ World Boss: รอบนี้เสียตั๋วแล้ว ไม่ย้อนทำ · ห้ามคืนค่าบอท (dgRange) จนกว่า World Boss จบ — ให้ worldBossTick ตั้งติ๊ก/บอทเอง (มันเก็บ "ค่าตอนนั้น" = ปิดอยู่ ไว้คืนหลังจบ)
+          job.wb++;
+          await waitWorldBoss(n, await stateOf(n), null, 'ออกจากดันเพื่อเข้า World Boss — รอบนี้ไม่นับ รอจบบอสแล้วลงรอบถัดไป');
+        } else job.done++;
+      } catch (err) {
+        if (err.wb) { queue.push(kind); continue; } // ยังไม่ได้เข้าดัน ไม่เสียตั๋ว
+        errors.push(job.cur + ': ' + err.message);
+        if (set.mode !== 'daily' || /ไม่ได้เปิดอยู่|รุ่นเก่า/.test(err.message)) break; // daily: ดันนี้ไม่ได้ ไปดันถัดไป
       }
-      await fightDungeon(n);
-      job.done++;
-    } catch (err) {
-      errors.push(job.cur + ': ' + err.message);
-      if (set.mode !== 'daily' || /ไม่ได้เปิดอยู่|รุ่นเก่า/.test(err.message)) break; // daily: ดันนี้ไม่ได้ ไปดันถัดไป
+      await sleep(3000);
     }
-    await sleep(3000);
+  } finally {
+    // งานจบ/ล้ม: ถ้า World Boss ทำงานอยู่ รอให้จบก่อนคืนค่าบอท ไม่งั้นแย่งกันตั้ง #bot-range-enabled
+    try { await waitWorldBoss(n, await stateOf(n)); } catch {}
+    // งานล้มกลางดัน: รอให้ออกจากดันก่อน (ผู้ใช้ออกเอง/หมดเวลา 30 นาที) ไม่งั้นบอทจะเริ่มใหม่โดยยึดจุดในดัน (จอ 12 2026-12-19)
+    for (let w = 0; dgRange[n] !== undefined && w < 40 * 12; w++) {
+      const st = await stateOf(n).catch(() => null);
+      if (!st || !isDgArea(st.area)) break;
+      if (w === 0) dgSay(n, false, 'ยังอยู่ในดัน — รอออกจากดันก่อนแล้วจะคืนค่าบอท' + (errors.length ? ' · ' + errors.join(' · ') : ''));
+      await sleep(5000);
+    }
+    if (dgRange[n] !== undefined) { // กลับที่เดิมแล้ว: คืนค่าติ๊กและเริ่มบอทใหม่ตรงนี้
+      await botSetup(n, { range: dgRange[n], restart: true }).catch(() => {});
+      delete dgRange[n];
+    }
   }
-  // งานล้มกลางดัน: รอให้ออกจากดันก่อน (ผู้ใช้ออกเอง/หมดเวลา 30 นาที) ไม่งั้นบอทจะเริ่มใหม่โดยยึดจุดในดัน (จอ 12 2026-12-19)
-  for (let w = 0; dgRange[n] !== undefined && w < 40 * 12; w++) {
-    const st = await stateOf(n).catch(() => null);
-    if (!st || !isDgArea(st.area)) break;
-    if (w === 0) dgSay(n, false, 'ยังอยู่ในดัน — รอออกจากดันก่อนแล้วจะคืนค่าบอท' + (errors.length ? ' · ' + errors.join(' · ') : ''));
-    await sleep(5000);
-  }
-  if (dgRange[n] !== undefined) { // กลับที่เดิมแล้ว: คืนค่าติ๊กและเริ่มบอทใหม่ตรงนี้
-    await botSetup(n, { range: dgRange[n], restart: true }).catch(() => {});
-    delete dgRange[n];
-  }
-  const sum = `ลงดันครบ ${job.done}/${job.total} รอบ` + (job.stop ? ' (สั่งหยุด)' : '');
+  const sum = `ลงดันครบ ${job.done}/${job.total} รอบ` + (job.wb ? ` · ออกจากดันเพื่อเข้า World Boss ${job.wb} รอบ` : '') + (job.stop ? ' (สั่งหยุด)' : '');
   if (errors.length) throw new Error(sum + ' · ' + errors.join(' · '));
   return sum;
 }
 
-function startDungeon(n, why) {
-  dgRuns[n] = { total: 0, done: 0, cur: '', stop: false };
+function startDungeon(n, why, mode) { // mode = ทับโหมดที่บันทึกไว้เฉพาะงานนี้ (ไม่เขียน config)
+  dgRuns[n] = { total: 0, done: 0, wb: 0, cur: '', stop: false, mode };
   dgSay(n, true, 'เริ่มลงดัน (' + why + ')…');
   runDungeonJob(n)
     .then((msg) => dgSay(n, true, msg))
@@ -998,10 +1067,131 @@ async function dungeonTick() {
   }
 }
 
+// --- บอทค้างแล้วแก้เอง (botWatchTick) ---
+// บอท stopped ต่อเนื่องเกิน X นาที (CONFIG.botWatchMin): กด Start → X นาทีต่อมายังหยุดก็รีเฟรชจอ → อีก X นาทีแล้วยังหยุดก็แจ้งเตือนแล้วหยุดยุ่งจนกว่าบอทจะวิ่งอีก
+// ไม่ยุ่งกับจอที่หยุด auto / มีงาน farm-World Boss-ดัน-AFK / อยู่ในดัน-มิติบอส-หน้าประหยัดพลังงาน / ตาย · จอเพิ่งโหลดเกมใหม่ (loads เปลี่ยน) นับเวลาใหม่
+const bw = {}, bwLast = {}, bwBusy = new Set();
+let bwTicking = false;
+function bwSay(n, ok, msg) {
+  bwLast[n] = { at: Date.now(), ok, msg };
+  console.log(`บอทค้างจอที่ ${n}: ${msg}`);
+  queueAlert(n, msg, ok ? 'botFixed' : 'botStuck');
+}
+async function botWatchTick() {
+  const ms = CONFIG.botWatchMin * 60e3;
+  if (!ms || bwTicking) return;
+  bwTicking = true;
+  try {
+    for (const n of screenOrder()) {
+      if (bwBusy.has(n)) continue;
+      const busy = isPaused(n) || farmRunning.has(n) || wbRunning.has(n) || wbWasIn[n] || dgRuns[n] || afkRunning.has(n);
+      const st = busy ? null : await callInstance(n, 'GET', '/state');
+      if (!st || (st.ver || 1) < CLIENT_VERSION || st.bot !== 'stopped' || st.saver || st.dead || isDgArea(st.area) || st.area === WB_AREA) { delete bw[n]; continue; }
+      let w = bw[n];
+      if (!w || (w.loads !== st.loads && w.step < 2)) { bw[n] = { since: Date.now(), step: 0, loads: st.loads }; continue; }
+      w.loads = st.loads; // รีเฟรชของเราเองทำให้ loads เพิ่ม — ไม่นับเป็นเริ่มใหม่
+      if (Date.now() - w.since < ms) continue;
+      w.since = Date.now();
+      const min = CONFIG.botWatchMin;
+      if (w.step === 0) {
+        w.step = 1; bwBusy.add(n);
+        botSetup(n)
+          .then(() => bwSay(n, true, `บอทหยุด ${min} นาที → กด Start ให้`))
+          .catch((err) => bwSay(n, true, `บอทหยุด ${min} นาที → กด Start ไม่สำเร็จ: ${err.message}`))
+          .finally(() => bwBusy.delete(n));
+      } else if (w.step === 1) {
+        w.step = 2;
+        await screenAction(n, 'refresh').then(() => bwSay(n, true, `บอทยังหยุดอีก ${min} นาที → รีเฟรชจอให้`)).catch((err) => bwSay(n, true, 'รีเฟรชจอไม่สำเร็จ: ' + err.message));
+      } else if (w.step === 2) {
+        w.step = 3;
+        bwSay(n, false, 'บอทค้าง แก้ไม่สำเร็จ (กด Start และรีเฟรชแล้วบอทยังหยุด)');
+      }
+    }
+  } finally { bwTicking = false; }
+}
+
+// --- แจ้งเตือน Discord (webhook) ---
+// จับเหตุการณ์ฝั่ง server จาก /state (alertWatchTick) → คิว → ส่งรวมข้อความเดียว รอรวม 3 วิ และไม่เกิน 1 ข้อความ/10 วิ · เคารพ retry_after ของ 429
+// ส่งเฉพาะข้อความแจ้งเตือน (ชื่อจอ + เหตุการณ์ + เวลา) ไม่ส่ง path/config/ข้อมูลส่วนตัว · URL ไม่ถูกเขียนลง log
+const expectClosed = new Set(); // จอที่ผู้ใช้สั่งปิด/ปิด-เปิดใหม่ (ไม่ใช่ "ปิดไปเอง")
+const alQ = [], alPrev = {};
+let alNextAt = 0, alFirstAt = 0, alSending = false;
+const thaiTime = () => new Date().toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour12: false });
+function queueAlert(n, text, key) {
+  if (!CONFIG.discordWebhook || !CONFIG.notifyEvents.discord.includes(key)) return;
+  if (!alQ.length) alFirstAt = Date.now();
+  alQ.push(`[${thaiTime()}] จอ "${titleOf(n)}": ${text}`);
+}
+async function sendDiscord(content) {
+  return new Promise((resolve) => {
+    let u;
+    try { u = new URL(CONFIG.discordWebhook); } catch (_) { return resolve({ ok: false, error: 'URL ไม่ถูกต้อง' }); }
+    const body = JSON.stringify({ content: content.slice(0, 1900), allowed_mentions: { parse: [] } });
+    const req = https.request({ hostname: u.hostname, path: u.pathname, method: 'POST', timeout: 10000,
+      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } }, (res) => {
+      let data = '';
+      res.on('data', (c) => { data += c; });
+      res.on('end', () => {
+        if (res.statusCode >= 200 && res.statusCode < 300) return resolve({ ok: true });
+        let retry = 0;
+        if (res.statusCode === 429) { try { retry = Number(JSON.parse(data).retry_after) || 0; } catch (_) {} }
+        resolve({ ok: false, error: 'Discord ตอบ ' + res.statusCode, retry });
+      });
+    });
+    req.on('timeout', () => req.destroy(new Error('timeout')));
+    req.on('error', (err) => resolve({ ok: false, error: 'ส่งไม่ได้: ' + (err.code || 'error') }));
+    req.end(body);
+  });
+}
+async function flushAlerts() {
+  const now = Date.now();
+  if (alSending || !alQ.length || !CONFIG.discordWebhook || now < alNextAt || now < alFirstAt + 3000) return;
+  alSending = true;
+  const batch = alQ.splice(0, alQ.length);
+  const r = await sendDiscord('[Lumivara Launcher]\n' + batch.join('\n'));
+  alNextAt = Date.now() + Math.max(10000, (r.retry || 0) * 1000);
+  if (!r.ok && r.retry) { alQ.unshift(...batch); alFirstAt = 0; } // 429: เก็บไว้ส่งใหม่หลังรอ
+  else if (!r.ok) console.error('ส่ง Discord ไม่สำเร็จ:', r.error);
+  alSending = false;
+}
+let alTicking = false;
+async function alertWatchTick() {
+  if (!CONFIG.discordWebhook || alTicking) return;
+  alTicking = true;
+  try {
+    const status = await getStatusSnapshot();
+    for (const n of screenOrder()) {
+      const st = status[n], pv = alPrev[n];
+      if (!st) {
+        if (pv && !expectClosed.has(n)) queueAlert(n, 'ปิดไปเอง', 'closed');
+        delete alPrev[n]; expectClosed.delete(n); continue;
+      }
+      const dg = dgLast[n];
+      if (pv) {
+        if (pv.bot === 'running' && st.bot === 'stopped' && !isPaused(n)) queueAlert(n, 'บอทหยุดทำงาน', 'botStop');
+        if (st.dead && !pv.dead) queueAlert(n, 'ตัวละครตาย', 'dead');
+        if (st.recovering && !pv.recovering) queueAlert(n, 'จอค้าง กำลังกู้คืน', 'recover');
+        if (dg && dg.at !== pv.dgAt && !dgRuns[n]) { // ผลสุดท้ายของงานดัน (ระหว่างรันมีข้อความย่อยเปลี่ยนบ่อย ข้าม)
+          if (!dg.ok) queueAlert(n, 'ลงดันไม่ได้: ' + dg.msg, /ตั๋ว|Ticket|Silver/.test(dg.msg) ? 'dgTicket' : 'dgFail');
+          else if (/^ลงดันครบ/.test(dg.msg)) queueAlert(n, dg.msg, 'dgDone');
+        }
+        const wbl = worldBossLast[n], fl = farmLast[n];
+        if (wbl && wbl.at !== pv.wbAt) {
+          if (!wbl.ok) queueAlert(n, 'เข้า World Boss ไม่สำเร็จ: ' + wbl.msg, 'wbFail');
+          else if (/^เข้ามิติ/.test(wbl.msg)) queueAlert(n, wbl.msg, 'wbOk');
+        }
+        if (fl && !fl.ok && fl.at !== pv.farmAt) queueAlert(n, 'ไปจุดฟาร์มไม่สำเร็จ: ' + fl.msg, 'farmFail');
+      }
+      alPrev[n] = { bot: st.bot || (pv && pv.bot), dead: !!st.dead, recovering: !!st.recovering, dgAt: dg && dg.at, wbAt: (worldBossLast[n] || {}).at, farmAt: (farmLast[n] || {}).at };
+    }
+  } finally { alTicking = false; }
+}
+
 // ปิดจอ n แล้วเปิดใหม่ (ใช้โค้ดหน้าต่างเกมล่าสุดหลังอัปเดต) — ข้อมูลล็อกอินไม่หาย · อยู่ใน PiP ก็กลับมาเป็น PiP
 async function restartInstance(n) {
   const st = await callInstance(n, 'GET', '/state');
   if (!st) throw new Error('จอนี้ไม่ได้เปิดอยู่');
+  expectClosed.add(n);
   await callInstance(n, 'POST', '/action/quit');
   for (let i = 0; i < 40; i++) { // รอปิดสนิท สูงสุด ~10 วินาที
     await sleep(250);
@@ -1013,6 +1203,7 @@ async function restartInstance(n) {
 }
 
 function launchInstance(n, pip) {
+  expectClosed.delete(n);
   if (backingUp.has(n)) throw new Error('กำลังสำรองข้อมูลจอนี้อยู่ รอสักครู่');
   const exePath = resolveExePath();
   if (!fs.existsSync(exePath)) throw new Error('ไม่พบไฟล์ที่ ' + exePath);
@@ -1066,6 +1257,7 @@ async function tileAll(display) {
 }
 
 async function quitAll() {
+  for (let i = 1; i <= CONFIG.instanceCount; i++) expectClosed.add(i);
   await Promise.all(Array.from({ length: CONFIG.instanceCount }, (_, i) => callInstance(i + 1, 'POST', '/action/quit')));
 }
 
@@ -1134,7 +1326,8 @@ const LAUNCHER_VERSION = (() => {
 function configView() {
   const dirs = {};
   for (let n = 1; n <= CONFIG.instanceCount; n++) dirs[n] = relDir(instanceDir(n));
-  return { ...CONFIG, order: screenOrder(), dirs, maxInstances: MAX_INSTANCES, fpsChoices: FPS_CHOICES, clientVersion: CLIENT_VERSION, launcher: LAUNCHER_VERSION };
+  const { discordWebhook, ...pub } = CONFIG; // URL webhook ไม่ส่งกลับหน้าเว็บ
+  return { ...pub, discordSet: !!discordWebhook, bwChoices: BW_CHOICES, notifyEventList: NOTIFY_EVENTS.map(([key, label]) => ({ key, label })), order: screenOrder(), dirs, maxInstances: MAX_INSTANCES, fpsChoices: FPS_CHOICES, clientVersion: CLIENT_VERSION, launcher: LAUNCHER_VERSION };
 }
 
 function sendJson(res, code, body) {
@@ -1179,6 +1372,7 @@ const server = http.createServer(async (req, res) => {
   try {
     if (req.method === 'GET' && req.url === '/status') {
       const status = await getStatusSnapshot();
+      for (const n of Object.keys(status)) if (status[n] && bwLast[n]) status[n].botWatchLast = bwLast[n];
       for (const n of Object.keys(status)) if (status[n]) status[n].paused = isPaused(Number(n)); // หน้าเว็บซิงก์ปุ่ม "หยุด auto"
       for (const n of Object.keys(status)) if (status[n] && autoAfkLast[n]) status[n].autoAfkLast = autoAfkLast[n]; // ผล AFK อัตโนมัติล่าสุด
       for (const n of Object.keys(status)) if (status[n] && worldBossLast[n]) status[n].worldBossLast = worldBossLast[n]; // ผล World Boss ล่าสุด
@@ -1315,12 +1509,17 @@ const server = http.createServer(async (req, res) => {
           updateConfig({ dungeon });
           return sendJson(res, 200, { ok: true, dungeon: dungeon[n] || null });
         }
-        case 'dungeongo': // เริ่มลงดันเดี๋ยวนี้ (ทำเบื้องหลัง ผลดูใน /status dungeonLast)
-          if (!CONFIG.dungeon[n]) return sendJson(res, 400, { ok: false, error: 'ยังไม่ได้ตั้งค่าดันเจี้ยน' });
+        case 'dungeongo': { // เริ่มลงดันเดี๋ยวนี้ (ทำเบื้องหลัง ผลดูใน /status dungeonLast) · body {mode:'daily'} = ลง Daily ครั้งเดียวด้วยระดับที่บันทึกไว้ โดยไม่แก้โหมดใน config
+          const daily = body.mode === 'daily';
+          if (!daily && !CONFIG.dungeon[n]) return sendJson(res, 400, { ok: false, error: 'ยังไม่ได้ตั้งค่าดันเจี้ยน' });
           if (dgRuns[n]) return sendJson(res, 400, { ok: false, error: 'กำลังลงดันอยู่แล้ว' });
+          if (daily && isPaused(n)) return sendJson(res, 400, { ok: false, error: 'จอนี้หยุด auto อยู่' });
           if (!await callInstance(n, 'GET', '/state')) return sendJson(res, 400, { ok: false, error: 'จอนี้ไม่ได้เปิดอยู่' });
-          startDungeon(n, 'กดเอง');
+          // กด Daily เองแล้วถือว่าวันนี้ลงแล้ว: ตั้งเวลาอัตโนมัติของวันนี้ต้องไม่รันซ้ำ (ไม่แตะโหมด/ระดับ/เวลา)
+          if (daily && CONFIG.dungeon[n]) updateConfig({ dungeon: { ...CONFIG.dungeon, [n]: { ...CONFIG.dungeon[n], ran: thaiDay() } } });
+          startDungeon(n, daily ? 'กดเอง Daily' : 'กดเอง', daily ? 'daily' : undefined);
           return sendJson(res, 200, { ok: true });
+        }
         case 'dungeonstop': // หยุดหลังจบรอบที่กำลังลงอยู่ (ไม่ออกกลางดัน)
           if (dgRuns[n]) dgRuns[n].stop = true;
           return sendJson(res, 200, { ok: true });
@@ -1349,6 +1548,7 @@ const server = http.createServer(async (req, res) => {
 
     if (actionMatch) {
       if (!ACTIONS.includes(actionMatch[2])) return sendJson(res, 400, { ok: false, error: 'invalid action' });
+      if (actionMatch[2] === 'quit') expectClosed.add(n); // ผู้ใช้สั่งปิดเอง ไม่ใช่จอปิดไปเอง
       const result = await callInstance(n, 'POST', '/action/' + actionMatch[2]);
       return sendJson(res, 200, result || { ok: false, error: 'จอนี้ไม่ได้เปิดอยู่' });
     }
@@ -1400,11 +1600,34 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true });
       }
       case '/settings': {
-        const { hiddenFps } = await readJson(req);
-        if (!FPS_CHOICES.includes(hiddenFps)) return sendJson(res, 400, { ok: false, error: 'ค่าเฟรมเรตไม่ถูกต้อง' });
-        updateConfig({ hiddenFps });
-        await Promise.all(openScreens(await getStatusSnapshot()).map((s) => callInstance(s, 'POST', '/action/fps?v=' + hiddenFps)));
+        const { hiddenFps, botWatchMin, notifyEvents } = await readJson(req);
+        if (notifyEvents !== undefined) {
+          const ok = notifyEvents && ['discord', 'browser'].every((c) => Array.isArray(notifyEvents[c]) && notifyEvents[c].every((k) => NOTIFY_KEYS.includes(k)));
+          if (!ok) return sendJson(res, 400, { ok: false, error: 'รายการเหตุการณ์ไม่ถูกต้อง' });
+          updateConfig({ notifyEvents: { discord: cleanKeys(notifyEvents.discord), browser: cleanKeys(notifyEvents.browser) } });
+        }
+        if (botWatchMin !== undefined) {
+          if (!BW_CHOICES.includes(botWatchMin)) return sendJson(res, 400, { ok: false, error: 'ค่านาทีไม่ถูกต้อง' });
+          updateConfig({ botWatchMin });
+          for (const k of Object.keys(bw)) delete bw[k]; // นับใหม่ตามค่าใหม่
+        }
+        if (hiddenFps !== undefined) {
+          if (!FPS_CHOICES.includes(hiddenFps)) return sendJson(res, 400, { ok: false, error: 'ค่าเฟรมเรตไม่ถูกต้อง' });
+          updateConfig({ hiddenFps });
+          await Promise.all(openScreens(await getStatusSnapshot()).map((s) => callInstance(s, 'POST', '/action/fps?v=' + hiddenFps)));
+        }
         return sendJson(res, 200, { ok: true });
+      }
+      case '/discord': { // ตั้ง/ลบ webhook (url ว่าง = ลบ) — ไม่ส่ง URL กลับ ไม่เขียนลง log
+        const { url } = await readJson(req);
+        if (url !== '' && !(typeof url === 'string' && DISCORD_RE.test(url.trim()))) return sendJson(res, 400, { ok: false, error: 'URL ไม่ใช่ Discord webhook (ต้องเป็น https://discord.com/api/webhooks/…)' });
+        updateConfig({ discordWebhook: url.trim() });
+        return sendJson(res, 200, { ok: true, discordSet: !!url });
+      }
+      case '/discord-test': {
+        if (!CONFIG.discordWebhook) return sendJson(res, 400, { ok: false, error: 'ยังไม่ได้ตั้ง webhook' });
+        const r = await sendDiscord('ทดสอบแจ้งเตือนจาก Lumivara Multi-Launcher (' + thaiTime() + ')');
+        return sendJson(res, 200, r.ok ? { ok: true } : { ok: false, error: r.error });
       }
       case '/shutdown':
         sendJson(res, 200, { ok: true });
@@ -1438,4 +1661,7 @@ server.listen(PORT, '127.0.0.1', () => {
   setInterval(worldBossTick, 5000);
   setInterval(farmTick, 5000);
   setInterval(dungeonTick, 15000);
+  setInterval(botWatchTick, 15000);
+  setInterval(alertWatchTick, 5000);
+  setInterval(flushAlerts, 1000);
 });

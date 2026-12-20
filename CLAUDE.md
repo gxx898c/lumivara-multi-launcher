@@ -76,7 +76,7 @@ Three parts talk over localhost HTTP, no npm deps:
 - Every endpoint must keep the Security checks (end of this file).
 
 ### UI style rules
-Dark flat theme, one blue accent. **No purple, no background grid lines or glows, no glass blur, no monospace for Thai text, no text smaller than 13px.** All user-facing text in Thai. Details: `docs/ui.md`.
+Dark flat theme, one blue accent. **No purple, no background grid lines or glows, no glass blur, no monospace for Thai text, no text smaller than 13px.** All user-facing text in Thai. **No emoji in the UI:** use flat inline SVG icons (lucide-style, `currentColor`, `aria-hidden` plus a Thai `title`/`aria-label` on icon-only buttons) instead; this covers row badges, status text, notifications and Discord messages too (user rule, 2026-12-19). Details: `docs/ui.md`.
 
 ### Which doc to read (read only what the task touches)
 | Working on | Read |
@@ -90,6 +90,7 @@ Dark flat theme, one blue accent. **No purple, no background grid lines or glows
 | farm spot | `docs/farm.md` |
 | dungeons | `docs/dungeon.md` |
 | pause auto, notifications, bot alerts | `docs/qol.md` |
+| Discord webhook alerts | `docs/discord.md` |
 
 Rebuild spec: `CLAUDE.md` + all `docs/*.md` together replace the old single CLAUDE.md.
 
