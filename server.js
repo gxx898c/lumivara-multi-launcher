@@ -1077,6 +1077,20 @@ function bwSay(n, ok, msg) {
   console.log(`บอทค้างจอที่ ${n}: ${msg}`);
   queueAlert(n, msg, ok ? 'botFixed' : 'botStuck');
 }
+// บอทหยุดที่เป็นเรื่องปกติ ไม่ต้องแจ้ง "บอทหยุด": อยู่ในดัน/มิติ World Boss ที่ระบบเข้าเอง หรือ launcher กำลังทำงานที่กด Stop-Start บอท
+// (ลงดัน/ฟาร์ม/World Boss/แก้บอท/AFK) · กันต่ออีก QUIET_GRACE หลังจบ · หยุดค้างในช่วงนี้เกิน QUIET_LONG = ผิดปกติ (long) แจ้งได้
+// ฝั่ง server (Discord) และหน้าเว็บ (/status botQuiet, botStopLong) ใช้ค่าเดียวกัน
+const QUIET_GRACE = 30e3, QUIET_LONG = 120e3;
+const quietUntil = {}, quietStopSince = {};
+function botQuiet(n, st) {
+  const now = Date.now();
+  const busy = dgRuns[n] || isDgArea(st.area) || (st.area === WB_AREA && CONFIG.worldBoss.includes(n)) || wbWasIn[n]
+    || farmRunning.has(n) || wbRunning.has(n) || bwBusy.has(n) || afkRunning.has(n);
+  if (busy) quietUntil[n] = now + QUIET_GRACE;
+  const quiet = now < (quietUntil[n] || 0);
+  if (quiet && st.bot === 'stopped') quietStopSince[n] = quietStopSince[n] || now; else delete quietStopSince[n];
+  return { quiet, long: !!quietStopSince[n] && now - quietStopSince[n] > QUIET_LONG };
+}
 async function botWatchTick() {
   const ms = CONFIG.botWatchMin * 60e3;
   if (!ms || bwTicking) return;
@@ -1166,9 +1180,10 @@ async function alertWatchTick() {
         if (pv && !expectClosed.has(n)) queueAlert(n, 'ปิดไปเอง', 'closed');
         delete alPrev[n]; expectClosed.delete(n); continue;
       }
-      const dg = dgLast[n];
+      const dg = dgLast[n], q = botQuiet(n, st);
       if (pv) {
-        if (pv.bot === 'running' && st.bot === 'stopped' && !isPaused(n)) queueAlert(n, 'บอทหยุดทำงาน', 'botStop');
+        if (pv.bot === 'running' && st.bot === 'stopped' && !isPaused(n) && !q.quiet) queueAlert(n, 'บอทหยุดทำงาน', 'botStop');
+        if (q.long && !pv.long) queueAlert(n, 'บอทหยุดค้างนานเกิน 2 นาทีระหว่างดัน/บอส/งานของ launcher', 'botStop');
         if (st.dead && !pv.dead) queueAlert(n, 'ตัวละครตาย', 'dead');
         if (st.recovering && !pv.recovering) queueAlert(n, 'จอค้าง กำลังกู้คืน', 'recover');
         if (dg && dg.at !== pv.dgAt && !dgRuns[n]) { // ผลสุดท้ายของงานดัน (ระหว่างรันมีข้อความย่อยเปลี่ยนบ่อย ข้าม)
@@ -1182,7 +1197,7 @@ async function alertWatchTick() {
         }
         if (fl && !fl.ok && fl.at !== pv.farmAt) queueAlert(n, 'ไปจุดฟาร์มไม่สำเร็จ: ' + fl.msg, 'farmFail');
       }
-      alPrev[n] = { bot: st.bot || (pv && pv.bot), dead: !!st.dead, recovering: !!st.recovering, dgAt: dg && dg.at, wbAt: (worldBossLast[n] || {}).at, farmAt: (farmLast[n] || {}).at };
+      alPrev[n] = { bot: st.bot || (pv && pv.bot), dead: !!st.dead, recovering: !!st.recovering, long: q.long, dgAt: dg && dg.at, wbAt: (worldBossLast[n] || {}).at, farmAt: (farmLast[n] || {}).at };
     }
   } finally { alTicking = false; }
 }
@@ -1373,6 +1388,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && req.url === '/status') {
       const status = await getStatusSnapshot();
       for (const n of Object.keys(status)) if (status[n] && bwLast[n]) status[n].botWatchLast = bwLast[n];
+      for (const n of Object.keys(status)) if (status[n]) { const q = botQuiet(Number(n), status[n]); status[n].botQuiet = q.quiet; status[n].botStopLong = q.long; } // บอทหยุดช่วงดัน/บอส/งาน launcher ไม่แจ้ง
       for (const n of Object.keys(status)) if (status[n]) status[n].paused = isPaused(Number(n)); // หน้าเว็บซิงก์ปุ่ม "หยุด auto"
       for (const n of Object.keys(status)) if (status[n] && autoAfkLast[n]) status[n].autoAfkLast = autoAfkLast[n]; // ผล AFK อัตโนมัติล่าสุด
       for (const n of Object.keys(status)) if (status[n] && worldBossLast[n]) status[n].worldBossLast = worldBossLast[n]; // ผล World Boss ล่าสุด

@@ -257,7 +257,7 @@ function setRowState(n, st) {
   }
   // สถานะบอท (Auto Play) จาก #bot-status ในเกม: ▶ ทำงาน · ■ หยุด (แดง = เพิ่งหยุดจากที่เคยทำงาน → แจ้งเตือน) · 🌙 หน้าประหยัดพลังงาน
   const bot = st.bot;
-  if (lastBot[n] === 'running' && bot === 'stopped' && !isPz) { // จอที่หยุด auto อยู่ = ผู้ใช้คุมเอง ไม่ต้องแจ้ง
+  if (lastBot[n] === 'running' && bot === 'stopped' && !isPz && !st.botQuiet) { // จอที่หยุด auto อยู่ = ผู้ใช้คุมเอง ไม่ต้องแจ้ง
     botAlerts.add(n);
     notify('บอทจอ "' + nameOf(n) + '" หยุดทำงาน', 'botStop');
   }
@@ -265,6 +265,7 @@ function setRowState(n, st) {
   // แจ้งเฉพาะตอนสถานะเปลี่ยน (รอบแรกที่เห็นจอ = แค่จำไว้)
   const pv = prevSt[n], dgf = st.dungeonLast;
   if (pv) {
+    if (st.botStopLong && !pv.long && !isPz) notify('บอทจอ "' + nameOf(n) + '" หยุดค้างนานเกิน 2 นาทีระหว่างดัน/บอส/งานของ launcher', 'botStop');
     if (st.dead && !pv.dead) notify('ตัวละครจอ "' + nameOf(n) + '" ตาย', 'dead');
     if (st.recovering && !pv.recovering) notify('จอ "' + nameOf(n) + '" ค้าง กำลังกู้คืน', 'recover');
     const who = 'จอ "' + nameOf(n) + '" ';
@@ -279,7 +280,7 @@ function setRowState(n, st) {
     }
     if (ff && !ff.ok && ff.at !== pv.farmAt) notify(who + 'ไปจุดฟาร์มไม่สำเร็จ: ' + ff.msg, 'farmFail');
   }
-  prevSt[n] = { dead: !!st.dead, recovering: !!st.recovering, dgAt: dgf && dgf.at, wbAt: (st.worldBossLast || {}).at, farmAt: (st.farmLast || {}).at };
+  prevSt[n] = { long: !!st.botStopLong, dead: !!st.dead, recovering: !!st.recovering, dgAt: dgf && dgf.at, wbAt: (st.worldBossLast || {}).at, farmAt: (st.farmLast || {}).at };
   if (bot) lastBot[n] = bot;
   row.classList.toggle('bot-alert', botAlerts.has(n)); // แดง = บอทเพิ่งหยุด
   const botHtml = bot === 'running' ? '<span class="bot on" title="Auto Play ทำงานอยู่">▶</span> '
