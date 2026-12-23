@@ -570,6 +570,7 @@ async function runWorldBoss(n) {
     await screenAction(n, 'key?k=Escape').catch(() => {}); // ปิดหน้าต่างที่เราเปิด ไม่ให้ค้างบนจอ
     throw new Error('ไม่เจอปุ่ม "เข้ามิติแตกร้าว" (บอสอาจจบแล้ว หรือเลเวลไม่ถึง 81)');
   }
+  if (isPaused(n)) { await screenAction(n, 'key?k=Escape'); return 'หยุด auto อยู่ — ไม่เข้า World Boss'; } // กดหยุดระหว่างเปิดหน้าต่าง
   await clickPoint(n, go.x, go.y);
   for (let i = 0; i < 12; i++) { // area ในจอเกมอัปเดตทุก 5 วิ
     await sleep(1000);
@@ -650,6 +651,9 @@ async function worldBossTick() {
 const FARM_DRIFT = 25;          // ช่อง (รัศมีจำกัดพื้นที่ปกติของเกม 500 px ≈ 16 ช่อง)
 const FARM_RETRY_MS = 60000;
 const farmRunning = new Set();
+// สั่งหยุดงานที่กำลังเดินไปจุดฟาร์มอยู่ (กดหยุด auto / เอาติ๊กกลับเองออก / ลบจุด) — runFarm เช็กทุกจังหวะ
+const farmStop = new Set();
+const stopFarm = (n) => { if (farmRunning.has(n)) farmStop.add(n); };
 const farmTried = {}, farmLoads = {}, farmReload = new Set();
 const farmLast = {};            // n → { at, ok, msg } ผลล่าสุด (แนบใน /status)
 // รายการแผนที่ทั้งหมดที่ไปได้จาก World Map ของเกม [{id, name, sub, w, h}] — ขอจากหน้าต่างเกมที่เปิดอยู่ (GET /maps, client v18)
@@ -698,6 +702,17 @@ async function openTravel(n, area) {
   }
 }
 
+// หยุดกลางทาง: คลิกมินิแมปตรงที่ยืนอยู่ ให้เส้นทางเดินเดิมของเกมถูกแทนที่ (ไม่งั้นตัวละครเดินต่อเอง) · ไม่แตะบอท
+async function haltFarm(n) {
+  const st = await callInstance(n, 'GET', '/state');
+  const m = st && ((await getMaps(n)) || []).find((x) => x.id === st.area);
+  if (m) {
+    const [x, y] = await coordsOf(n);
+    await screenAction(n, `walkTo?x=${x}&y=${y}&w=${m.w}&h=${m.h}`);
+  }
+  return 'หยุดเดินไปจุดฟาร์มแล้ว (สั่งหยุด)';
+}
+
 async function runFarm(n) {
   const spot = CONFIG.farm[n];
   if (!spot) throw new Error('ยังไม่ได้ตั้งจุดฟาร์ม');
@@ -717,6 +732,7 @@ async function runFarm(n) {
   const t0 = Date.now();
   let seen = null, still = 0;
   while ((st = await callInstance(n, 'GET', '/state')) && st.area !== spot.area) {
+    if (farmStop.has(n)) return haltFarm(n);
     if (Date.now() - t0 > 10 * 60e3) throw new Error('เดินทางไป ' + mapName(spot.area) + ' ไม่ถึงใน 10 นาที');
     const key = st.area + ':' + st.pos;
     still = key === seen ? still + 1 : 0;
@@ -728,6 +744,7 @@ async function runFarm(n) {
   }
   if (!st) throw new Error('จอปิดไปแล้ว');
   // ไม่ได้เลือกจุด → เริ่ม Auto Play ตรงที่เข้าแผนที่มาเลย (ไม่แตะ "จำกัดพื้นที่" ของผู้ใช้)
+  if (farmStop.has(n)) return haltFarm(n);
   if (!hasXY(spot)) {
     await botSetup(n, { restart: true });
     return 'ถึง ' + where + ' แล้ว เริ่ม Auto Play ตรงที่เข้ามา';
@@ -736,6 +753,7 @@ async function runFarm(n) {
   const t1 = Date.now();
   let prev = null;
   for (;;) {
+    if (farmStop.has(n)) return haltFarm(n);
     const at = await coordsOf(n);
     if (Math.abs(at[0] - spot.x) <= 1 && Math.abs(at[1] - spot.y) <= 1) break;
     if (Date.now() - t1 > 3 * 60e3) throw new Error('เดินไปจุด ' + spot.x + ',' + spot.y + ' ไม่ถึงใน 3 นาที (จุดนี้อาจเดินไปไม่ได้)');
@@ -753,7 +771,7 @@ function startFarm(n, why) {
   runFarm(n)
     .then((msg) => { farmLast[n] = { at: Date.now(), ok: true, msg }; farmReload.delete(n); })
     .catch((err) => { farmLast[n] = { at: Date.now(), ok: false, msg: err.message }; console.error(`จุดฟาร์มจอที่ ${n}:`, err.message); })
-    .finally(() => farmRunning.delete(n));
+    .finally(() => { farmRunning.delete(n); farmStop.delete(n); });
 }
 
 let farmTicking = false;
@@ -776,6 +794,7 @@ async function farmTick() {
       const why = st.dead ? 'ตาย' : !here && st.bot !== 'running' ? 'อยู่แผนที่อื่น' : far ? 'ออกห่างจากจุด'
         : farmReload.has(n) && st.bot === 'stopped' ? 'เกมโหลดใหม่' : null;
       if (!why || Date.now() - (farmTried[n] || 0) < FARM_RETRY_MS) continue;
+      if (isPaused(n) || !(CONFIG.farm[n] || {}).auto) continue; // ผู้ใช้กดหยุดระหว่างที่รออ่านสถานะด้านบน
       farmTried[n] = Date.now();
       startFarm(n, why);
     }
@@ -1500,6 +1519,7 @@ const server = http.createServer(async (req, res) => {
               return sendJson(res, 400, { ok: false, error: 'พิกัดต้องเป็น x 0–' + (Math.ceil(m.w / 32) - 1) + ', y 0–' + (Math.ceil(m.h / 32) - 1) });
             }
           }
+          if ((CONFIG.farm[n] || {}).auto && !(farm[n] || {}).auto || !farm[n]) stopFarm(n);
           updateConfig({ farm });
           return sendJson(res, 200, { ok: true, farm: farm[n] || null });
         }
@@ -1541,7 +1561,7 @@ const server = http.createServer(async (req, res) => {
           return sendJson(res, 200, { ok: true });
         case 'pause': { // หยุด/เริ่ม auto ชั่วคราว: งานดันที่วิ่งอยู่หยุดหลังจบรอบนี้ (เหมือน /dungeonstop)
           const set = new Set(CONFIG.paused);
-          if (body.on === true) { set.add(n); if (dgRuns[n]) dgRuns[n].stop = true; } else set.delete(n);
+          if (body.on === true) { set.add(n); stopFarm(n); if (dgRuns[n]) dgRuns[n].stop = true; } else set.delete(n);
           updateConfig({ paused: [...set].sort((a, b) => a - b) });
           return sendJson(res, 200, { ok: true });
         }
@@ -1579,7 +1599,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true, count: await tileAll((await readJson(req)).display) });
       case '/pause-all': { // หยุด/เริ่ม auto ทุกจอที่ใช้งาน
         const on = (await readJson(req)).on === true;
-        if (on) for (const n of screenOrder()) if (dgRuns[n]) dgRuns[n].stop = true;
+        if (on) for (const n of screenOrder()) { stopFarm(n); if (dgRuns[n]) dgRuns[n].stop = true; }
         updateConfig({ paused: on ? screenOrder().slice().sort((a, b) => a - b) : [] });
         return sendJson(res, 200, { ok: true });
       }
