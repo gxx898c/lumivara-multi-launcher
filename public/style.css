@@ -331,6 +331,7 @@ kbd { font: 13px Consolas, monospace; color: #fde68a; background: var(--inset); 
 .drop-slot .ic { width: 20px; height: 20px; margin-right: 8px; vertical-align: -4px; color: var(--accent-2); }
 .drop-table tbody + tbody .drop-slot th { border-top: 14px solid var(--bg); }
 .drop-table a { color: var(--accent-2); }
+.drop-table summary { cursor: pointer; }
 .drop-sub { font-size: 13px; color: var(--muted); }
 .drop-pct { white-space: nowrap; color: #fbbf24; font-variant-numeric: tabular-nums; }
 

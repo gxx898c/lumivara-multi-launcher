@@ -795,13 +795,18 @@ async function loadDrops() {
       if (!side) { td.append(el('span', 'drop-sub', 'ไม่มี')); return td; }
       if (showPct) td.append(el('b', 'drop-pct', pct(side.pct)));
       if (side.from.length === d.leaders) { td.append(el('div', '', 'Leader ทุกตัว (Lv.121 ขึ้นไป)')); return td; }
+      let box = td;
+      if (side.from.length > 3) { // เท่ากันหลายตัว → พับไว้ กดดูรายชื่อ
+        box = td.appendChild(el('details'));
+        box.append(el('summary', '', 'เท่ากัน ' + side.from.length + ' ตัว'));
+      }
       for (const [name, lv, map, slug] of side.from) {
         const a = el('a', '', name);
         a.href = 'https://www.lumivaraonline.com/wiki/#monsters/' + slug;
         a.target = '_blank'; a.rel = 'noopener noreferrer';
         const line = el('div');
         line.append(a, el('span', 'drop-sub', ' Lv.' + lv + ' · ' + map));
-        td.append(line);
+        box.append(line);
       }
       return td;
     };
@@ -834,12 +839,21 @@ async function loadDrops() {
         name.append(el('b', '', it.name));
         const sub = [slots[it.slot], it.job].filter(Boolean).join(' · ');
         if (sub) name.append(el('div', 'drop-sub', sub));
-        const rate = el('td');
-        rate.append(el('b', 'drop-pct', pct(it.best.pct)), el('div', 'drop-sub', 'ราว 1 ใน ' + fmt(Math.round(100 / it.best.pct)) + ' ตัว'));
-        body.appendChild(el('tr')).append(name, mobs(it.best), rate, mobs(it.leader, true));
+        const leader = mobs(it.leader, true);
+        const row = (side, no) => { // 1 แถวต่อ 1 ตัวเลือก — ชื่อของกับ Leader คร่อมทั้งสองแถว
+          const mob = mobs(side), rate = el('td');
+          if (it.second) mob.prepend(el('div', 'drop-sub', 'ตัวเลือก ' + no));
+          rate.append(el('b', 'drop-pct', pct(side.pct)), el('div', 'drop-sub', 'ราว 1 ใน ' + fmt(Math.round(100 / side.pct)) + ' ตัว'));
+          return [mob, rate];
+        };
+        body.appendChild(el('tr')).append(name, ...row(it.best, 1), leader);
+        if (it.second) {
+          name.rowSpan = leader.rowSpan = 2;
+          body.appendChild(el('tr')).append(...row(it.second, 2));
+        }
       }
     }
-    $('dropNote').textContent = 'เฉพาะ tier VI (มอน Lv.121 ขึ้นไป) แสดงตัวที่ดรอปมากที่สุด ถ้าเท่ากันแสดงทุกตัว · ข้อมูลจาก Wiki วันที่ '
+    $('dropNote').textContent = 'เฉพาะ tier VI (มอน Lv.121 ขึ้นไป) ตัวเลือก 1 = ดรอปมากที่สุด ตัวเลือก 2 = รองลงมา · อาวุธแต่ละชนิดมีโอกาสดรอปค่าเดียว จึงมีตัวเลือกเดียว · ข้อมูลจาก Wiki วันที่ '
       + new Date(d.date).toLocaleDateString('th-TH', { dateStyle: 'medium' }) + ' · Wiki ยังไม่ระบุที่ดรอปของ ' + d.none.join(', ');
     table.hidden = false;
   } catch (_) {
