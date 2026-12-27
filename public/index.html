@@ -21,6 +21,7 @@
     <nav class="view-tabs" role="tablist" aria-label="มุมมอง">
       <button id="tabScreens" role="tab" aria-selected="true" aria-controls="viewScreens"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/></svg>จอ</button>
       <button id="tabStats" role="tab" aria-selected="false" aria-controls="dmgPanel"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M8 17v-5"/><path d="M13 17V8"/><path d="M18 17v-9"/></svg>สถิติ</button>
+      <button id="tabDrops" role="tab" aria-selected="false" aria-controls="viewDrops"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m21 8-9-5-9 5v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg>ดรอป</button>
     </nav>
     <nav class="links">
       <span class="online" title="จำนวนผู้เล่นออนไลน์ทั้งเซิร์ฟ (จากจอที่เปิดอยู่)"><i class="dot"></i>ออนไลน์ <b id="kpiOnline">–</b> คน</span>
@@ -75,6 +76,16 @@
   </div>
 
   </div>
+
+  <!-- หน้าดรอป (แท็บ "ดรอป"): ข้อมูลนิ่งจาก /drops.json — app.js วาดครั้งแรกที่เปิดแท็บ -->
+  <section id="viewDrops" class="view" role="tabpanel" aria-labelledby="tabDrops" hidden>
+    <p id="dropNote" class="drop-note">กำลังโหลด…</p>
+    <div id="dropCats" class="drop-cats" role="group" aria-label="เลือกหมวดอุปกรณ์"></div>
+    <table id="dropTable" class="drop-table" hidden>
+      <colgroup><col style="width:21%"><col style="width:32%"><col style="width:15%"><col style="width:32%"></colgroup>
+      <thead><tr><th scope="col">อุปกรณ์</th><th scope="col">มอนที่ดรอปมากที่สุด</th><th scope="col">โอกาสดรอป</th><th scope="col">Leader ที่ดรอปมากที่สุด</th></tr></thead>
+    </table>
+  </section>
 
   <!-- หน้าสถิติ (แท็บ "สถิติ"): ดาเมจ / รายได้ / ฆ่ามอน / ของที่เก็บได้ ของจอที่เลือก — app.js อ่านจาก GET /damage/<n> -->
   <section id="dmgPanel" class="view stats-view dmg" role="tabpanel" aria-labelledby="tabStats" hidden>

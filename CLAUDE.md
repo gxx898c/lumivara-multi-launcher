@@ -28,6 +28,7 @@ public/favicon.png   page icon (128 px, made from lumivara-emblem-1024.png)
 public/logo.png      header logo (143×104 = 2× of 72×52, made from lumivara-logo-transparent-1387x1011.png; it contains the
                      "Lumivara Online" wordmark, so the header text is only "Multi-Launcher")
 public/app.js        console behaviour: loads GET /config, builds rows, polls /status, sends commands
+public/drops.json    static data for the "ดรอป" tab, copied from the official wiki (see docs/ui.md); never fetched at runtime
 config.json          { exePath, instancesDir, instanceCount, titles, autoStart, autoAfk, worldBoss, paused, farm, hiddenFps, dataDirs, order, removed }
 package.json         { "name": "lumivara-multi-launcher", "main": "server.js", "scripts": { "start": "node server.js" } }
 start.bat            @echo off / title Lumivara Multi-Launcher / cd /d "%~dp0" / node server.js / pause
@@ -95,7 +96,7 @@ Dark flat theme, one blue accent. **No purple, no background grid lines or glows
 Rebuild spec: `CLAUDE.md` + all `docs/*.md` together replace the old single CLAUDE.md.
 
 ### Security (keep this when adding endpoints)
-Both servers return 403 unless the `Host` header matches `127.0.0.1:<port>` or `localhost:<port>`, which blocks DNS rebinding. Every request on the console except the static files (`/`, `/app.js`, `/style.css`, `/favicon.png`, `/logo.png`) also needs the header `X-Lumivara: 1`. That custom header forces a CORS preflight, which is never answered, so other websites can't send commands. The page's `fetch` calls send this header.
+Both servers return 403 unless the `Host` header matches `127.0.0.1:<port>` or `localhost:<port>`, which blocks DNS rebinding. Every request on the console except the static files (`/`, `/app.js`, `/style.css`, `/favicon.png`, `/logo.png`, `/drops.json`) also needs the header `X-Lumivara: 1`. That custom header forces a CORS preflight, which is never answered, so other websites can't send commands. The page's `fetch` calls send this header.
 
 ## Repository and releases
 

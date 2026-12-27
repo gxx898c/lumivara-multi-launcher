@@ -13,6 +13,13 @@ const post = (url, body) => fetch(url, { method: 'POST', headers: H, body: JSON.
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} };
 const ICONS = { // lucide, ใช้ผ่าน ic() — currentColor, aria-hidden
+  sword: '<path d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2"/>',
+  shield: '<path d="M20 13c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V6c3 0 6-1.5 8-3 2 1.5 5 3 8 3z"/>',
+  crown: '<path d="m2 5 5 5 5-7 5 7 5-5-3 12H5zM5 21h14"/>',
+  shirt: '<path d="M16 3h3l3 5-4 2v11H6V10L2 8l3-5h3a4 4 0 0 0 8 0z"/>',
+  cloak: '<path d="M9 5a3 3 0 0 1 6 0l5 16H4zM12 8v13"/>',
+  boot: '<path d="M7 3h7v9l4 2.5a4 4 0 0 1 2 3.5v3H7zM7 17h12"/>',
+  gem: '<path d="M6 3h12l4 6-10 12L2 9zM2 9h20M9 9l3 12 3-12"/>',
   folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/>',
   moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
   wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94z"/>',
@@ -748,8 +755,8 @@ function renderDmgScreens() {
 
 const isDmgOpen = () => !$('dmgPanel').hidden;
 
-// แท็บ "จอ" / "สถิติ" · จำแท็บล่าสุดไว้ใน localStorage
-const VIEWS = [['screens', 'tabScreens', 'viewScreens'], ['stats', 'tabStats', 'dmgPanel']];
+// แท็บ "จอ" / "สถิติ" / "ดรอป" · เปิดหน้าเว็บใหม่เริ่มที่ "จอ" เสมอ
+const VIEWS = [['screens', 'tabScreens', 'viewScreens'], ['stats', 'tabStats', 'dmgPanel'], ['drops', 'tabDrops', 'viewDrops']];
 let view = 'screens';
 function setView(v) {
   view = VIEWS.some((x) => x[0] === v) ? v : 'screens';
@@ -757,11 +764,88 @@ function setView(v) {
     $(panel).hidden = name !== view;
     $(tab).setAttribute('aria-selected', String(name === view));
   }
-  lsSet('lumivaraView', view);
   window.scrollTo(0, 0);
   clearTimeout(dmg.timer);
   renderDmgScreens();
   if (view === 'stats') dmgSelect(dmg.n, true);
+  if (view === 'drops') loadDrops();
+}
+
+// ตารางดรอป tier VI (มอน Lv.121 ขึ้นไป) — /drops.json เป็นไฟล์ในเครื่อง ไม่เรียกเซิร์ฟเวอร์เกม · วิธีอัปเดต: docs/ui.md
+// [ชื่อหมวด, ไอคอน, { ช่องใน Wiki: ชื่อช่องย่อย }]
+const DROP_CATS = [
+  ['อาวุธ', 'sword', { 'Right hand': '' }],
+  ['มือซ้าย', 'shield', { 'Left hand': '' }],
+  ['หัว', 'crown', { 'Upper head': 'หัวบน', 'Middle head': 'หัวกลาง', 'Lower head': 'หัวล่าง' }],
+  ['ชุดเกราะ', 'shirt', { Body: '' }],
+  ['ผ้าคลุม', 'cloak', { Garment: '' }],
+  ['รองเท้า', 'boot', { Shoes: '' }],
+  ['เครื่องประดับ', 'gem', { 'Accessory 1': 'ช่อง 1', 'Accessory 2': 'ช่อง 2' }],
+];
+let dropsLoaded = false;
+async function loadDrops() {
+  if (dropsLoaded) return;
+  dropsLoaded = true;
+  try {
+    const d = await get('/drops.json');
+    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+    const pct = (p) => p + '%';
+    const mobs = (side, showPct) => {
+      const td = el('td');
+      if (!side) { td.append(el('span', 'drop-sub', 'ไม่มี')); return td; }
+      if (showPct) td.append(el('b', 'drop-pct', pct(side.pct)));
+      if (side.from.length === d.leaders) { td.append(el('div', '', 'Leader ทุกตัว (Lv.121 ขึ้นไป)')); return td; }
+      for (const [name, lv, map, slug] of side.from) {
+        const a = el('a', '', name);
+        a.href = 'https://www.lumivaraonline.com/wiki/#monsters/' + slug;
+        a.target = '_blank'; a.rel = 'noopener noreferrer';
+        const line = el('div');
+        line.append(a, el('span', 'drop-sub', ' Lv.' + lv + ' · ' + map));
+        td.append(line);
+      }
+      return td;
+    };
+    const table = $('dropTable');
+    const chips = $('dropCats');
+    const addChip = (html, n, body) => { // กดแล้วเหลือเฉพาะหมวดนั้น (body ว่าง = ทั้งหมด)
+      const b = el('button');
+      b.type = 'button';
+      b.innerHTML = html + ' <span class="drop-count">' + n + '</span>';
+      b.setAttribute('aria-pressed', String(!body));
+      b.addEventListener('click', () => {
+        for (const c of chips.children) c.setAttribute('aria-pressed', String(c === b));
+        for (const t of table.tBodies) t.hidden = !!body && t !== body;
+      });
+      chips.append(b);
+    };
+    addChip('ทั้งหมด', d.items.length);
+    for (const [cat, icon, slots] of DROP_CATS) {
+      const order = Object.keys(slots);
+      const items = d.items.filter((it) => it.slot in slots)
+        .sort((x, y) => order.indexOf(x.slot) - order.indexOf(y.slot) || x.name.localeCompare(y.name));
+      const body = table.appendChild(el('tbody'));
+      addChip(ic(icon) + cat, items.length, body);
+      const th = el('th');
+      th.innerHTML = ic(icon) + cat + ' <span class="drop-count">' + items.length + ' ชิ้น</span>';
+      th.colSpan = 4; th.scope = 'rowgroup';
+      body.appendChild(el('tr', 'drop-slot')).append(th);
+      for (const it of items) {
+        const name = el('td');
+        name.append(el('b', '', it.name));
+        const sub = [slots[it.slot], it.job].filter(Boolean).join(' · ');
+        if (sub) name.append(el('div', 'drop-sub', sub));
+        const rate = el('td');
+        rate.append(el('b', 'drop-pct', pct(it.best.pct)), el('div', 'drop-sub', 'ราว 1 ใน ' + fmt(Math.round(100 / it.best.pct)) + ' ตัว'));
+        body.appendChild(el('tr')).append(name, mobs(it.best), rate, mobs(it.leader, true));
+      }
+    }
+    $('dropNote').textContent = 'เฉพาะ tier VI (มอน Lv.121 ขึ้นไป) แสดงตัวที่ดรอปมากที่สุด ถ้าเท่ากันแสดงทุกตัว · ข้อมูลจาก Wiki วันที่ '
+      + new Date(d.date).toLocaleDateString('th-TH', { dateStyle: 'medium' }) + ' · Wiki ยังไม่ระบุที่ดรอปของ ' + d.none.join(', ');
+    table.hidden = false;
+  } catch (_) {
+    dropsLoaded = false; // เปิดแท็บใหม่ = ลองอีกครั้ง
+    $('dropNote').textContent = 'โหลดข้อมูลดรอปไม่ได้';
+  }
 }
 const setDmgPanel = (open) => setView(open ? 'stats' : 'screens');
 
@@ -1082,7 +1166,7 @@ get('/config')
     fillSettings(cfg);
     (cfg.paused || []).forEach((n) => paused.add(String(n)));
     for (const n of cfg.order) addRow(n, cfg);
-    setView(lsGet('lumivaraView') || (lsGet('lumivaraDmgOpen') === '1' ? 'stats' : 'screens'));
+    setView('screens');
     document.body.classList.remove('loading'); // แสดงหน้าเมื่อแถวครบแล้ว — ไม่เห็นหน้าว่างแล้วแถวเด้งเข้ามา
     refreshStatus();
     setInterval(refreshStatus, 2000);

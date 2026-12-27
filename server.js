@@ -1381,6 +1381,7 @@ const STATIC_FILES = {
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
   '/favicon.png': ['favicon.png', 'image/png'],
   '/logo.png': ['logo.png', 'image/png'],
+  '/drops.json': ['drops.json', 'application/json; charset=utf-8'],
 };
 
 const server = http.createServer(async (req, res) => {
