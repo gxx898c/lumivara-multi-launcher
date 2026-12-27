@@ -49,3 +49,5 @@
   - `POST /settings`, body `{hiddenFps}` and/or `{botWatchMin}` (0/3/5/10/15): `hiddenFps` is saved and pushed as `fps?v=` to every open screen; `botWatchMin` see docs/qol.md.
   - `POST /discord` body `{url}` (empty = delete; must match `DISCORD_RE`) and `POST /discord-test`: Discord webhook, see docs/discord.md. `GET /config` never returns the URL, only `discordSet`.
   - `POST /shutdown`
+
+**Escape in the game (2026-12-23):** Escape closes the topmost open window, and with none open it toggles the game's Settings window. Many windows close themselves (the dungeon window closes the moment enter is clicked), so never send Escape blindly: use `escWindow(n, id)`, which presses it only while that window is visible.

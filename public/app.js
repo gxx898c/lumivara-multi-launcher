@@ -266,7 +266,7 @@ function setRowState(n, st) {
   const pv = prevSt[n], dgf = st.dungeonLast;
   if (pv) {
     if (st.botStopLong && !pv.long && !isPz) notify('บอทจอ "' + nameOf(n) + '" หยุดค้างนานเกิน 2 นาทีระหว่างดัน/บอส/งานของ launcher', 'botStop');
-    if (st.dead && !pv.dead) notify('ตัวละครจอ "' + nameOf(n) + '" ตาย', 'dead');
+    if (st.dead && !pv.dead && st.area !== 'breach') notify('ตัวละครจอ "' + nameOf(n) + '" ตาย', 'dead');
     if (st.recovering && !pv.recovering) notify('จอ "' + nameOf(n) + '" ค้าง กำลังกู้คืน', 'recover');
     const who = 'จอ "' + nameOf(n) + '" ';
     if (dgf && dgf.at !== pv.dgAt && !dgRun[n]) { // ผลสุดท้ายของงานดัน (ระหว่างรันข้าม)
@@ -298,9 +298,9 @@ function setRowState(n, st) {
     + (bwl && bwl.ok && Date.now() - bwl.at < 600000 ? ' · <span title="' + bwl.msg.replace(/["<>]/g, '') + '">' + ic('wrench') + ' แก้บอทให้</span>' : '')
     + (afk && !afk.ok ? ' · <span class="warn" title="AFK อัตโนมัติไม่สำเร็จ: ' + afk.msg.replace(/"/g, '') + '">' + ic('xcircle') + ' AFK</span>' : '')
     + (st.area === 'breach' ? ' · <span title="อยู่ในมิติ World Boss">' + ic('skull') + ' บอสโลก</span>' : '')
-    + (st.worldBossQuota ? ' · <span' + (st.worldBossQuota.used >= st.worldBossQuota.limit ? ' class="warn"' : '')
+    + (st.worldBossQuota ? ' · <span'
       + ' title="World Boss วันนี้ (นับใหม่เที่ยงคืนเวลาไทย) · ' + (st.worldBossQuota.src === 'game' ? 'ตัวเลขจากเกม' : 'launcher นับเอง (ยังไม่ได้อ่านจากเกม)')
-      + (st.worldBossQuota.used >= st.worldBossQuota.limit ? ' · ครบแล้ว ไม่เข้าอีกจนขึ้นวันใหม่' : '') + '">WB ' + st.worldBossQuota.used + '/' + st.worldBossQuota.limit + '</span>' : '')
+      + (st.worldBossQuota.used >= st.worldBossQuota.limit ? ' · ได้รางวัลครบแล้ว แต่ยังเข้าทุกรอบ' : '') + '">WB ' + st.worldBossQuota.used + '/' + st.worldBossQuota.limit + '</span>' : '')
     + (wb && !wb.ok ? ' · <span class="warn" title="เข้า World Boss ไม่สำเร็จ: ' + wb.msg.replace(/["<>]/g, '') + '">' + ic('xcircle') + ' WB</span>' : '')
     + (farm && farm.running ? ' · <span title="กำลังไปจุดฟาร์ม">' + ic('wheat') + ' กำลังไปจุด…</span>'
       : farm && !farm.ok ? ' · <span class="warn" title="ไปจุดฟาร์มไม่สำเร็จ: ' + farm.msg.replace(/["<>]/g, '') + '">' + ic('xcircle') + ' ฟาร์ม</span>' : '')
